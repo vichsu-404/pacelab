@@ -8,14 +8,14 @@ These rules are always active when PaceLab is enabled.
 
 2. **No LLM Arithmetic**
    - Never mentally calculate `bTRIMP`, `L30` spike caps, `CTL/ATL/TSB`, HRV/RHR baselines, `EF`, `Pa:Hr`, or symptom cooldown streaks.
-   - Always execute `uv run --directory <repo_root> pacelab ... --json` and report the deterministic output.
+   - Always invoke `./scripts/pacelab ... --json` relative to the plugin root and report its deterministic JSON output.
 
 3. **Security & Secrets**
    - Never print, echo, log, or copy `GARMIN_PERSONAL_API_KEY`, OAuth tokens, or raw `~/.config/garmin/` file contents.
-   - Report credential presence only via masked output (`[REDACTED len=N]`) from `pacelab sync --audit-only --json`.
+   - Report credential presence only via masked output (`[REDACTED len=N]`) from `./scripts/pacelab sync --audit-only --json`.
    - Never interpolate raw JSON inside shell `echo` commands; write a temporary file and pass `--file <path>`.
 
 4. **Strict Store & Recovery Rules**
-   - Always mutate data through `pacelab` CLI (Pydantic `extra="forbid"` + atomic writes + append-only tombstones). Never edit `logs/*.jsonl` by hand.
-   - For accidental strength/run/check-in entries, use `pacelab log delete <id>` or `pacelab log undo` so Git history and JSONL tombstones remain auditable.
-   - Never trigger injury red alerts from traditional `ACWR`. Use `symptom_watch` (`injury_watch` or `general`), `L30`, and personal HRV/RHR baselines.
+   - Always mutate data through `./scripts/pacelab` (Pydantic `extra="forbid"`, atomic writes, append-only tombstones). Never edit `logs/*.jsonl` directly.
+   - For accidental leg-strength, run, or check-in entries, use `./scripts/pacelab log delete <id>` or `./scripts/pacelab log undo`.
+   - `symptom_watch` supports both `injury_watch` (e.g., plantar fasciitis) and `general` (RHR + HRV + lower-limb soreness) modes. Never trigger injury red alerts from traditional `ACWR`.

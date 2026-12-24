@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "pacelab",
+  "displayName": "PaceLab",
+  "version": "0.1.0",
+  "description": "Personal running training control plane with dual-track Garmin/treadmill analytics, flexible recovery gates, and AI coach compiler.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "初始化 PaceLab 並開啟互動式訓練儀表板",
+    "記錄今日晨起簽到與課表執行（含加班彈性或護腿撤銷）",
+    "匯出雙週訓練摘要給 AI 教練並檢查課表安全上限"
+  ],
+  "author": {
+    "name": "vichsu-404",
+    "url": "https://github.com/vichsu-404"
+  },
+  "homepage": "https://github.com/vichsu-404/pacelab",
+  "repository": "https://github.com/vichsu-404/pacelab",
+  "license": "MIT",
+  "keywords": ["running", "garmin", "half-marathon", "training", "sports-science"]
+}

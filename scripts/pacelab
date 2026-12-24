@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export UV_PROJECT_ENVIRONMENT="${PACELAB_VENV:-${HOME}/.cache/pacelab/venv}"
+DATA_DIR="${PACELAB_DATA_DIR:-${PLUGIN_DATA:-${HOME}/.local/share/pacelab}/my-run-data}"
+
+has_data_dir=0
+for arg in "$@"; do
+  case "$arg" in
+    --data-dir|--data-dir=*) has_data_dir=1; break ;;
+  esac
+done
+
+UV_FLAGS=(--project "${PLUGIN_ROOT}" --no-editable)
+if [ -f "${PLUGIN_ROOT}/uv.lock" ]; then
+  UV_FLAGS=(--frozen "${UV_FLAGS[@]}")
+fi
+
+if [ "$has_data_dir" -eq 1 ]; then
+  exec uv run "${UV_FLAGS[@]}" pacelab "$@"
+else
+  exec uv run "${UV_FLAGS[@]}" pacelab --data-dir "${DATA_DIR}" "$@"
+fi
