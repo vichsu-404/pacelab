@@ -1,0 +1,6 @@
+{
+  "name": "pacelab",
+  "displayName": "PaceLab",
+  "version": "0.1.0",
+  "description": "Personal running training control plane, dual-track analytics engine, injury/recovery gates, and bi-weekly AI coach compiler."
+}

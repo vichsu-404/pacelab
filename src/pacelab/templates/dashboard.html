@@ -1,0 +1,4160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
+  <title>PaceLab — Personal Running Control Plane</title>
+  <style>
+    :root {
+      --ap-r-group: 20px;
+      --ap-r-control: 12px;
+      --ap-r-pill: 9999px;
+      --ap-ease: cubic-bezier(0.32, 0.72, 0, 1);
+      --ap-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Segoe UI", system-ui, sans-serif;
+      --ap-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      margin: 0;
+      padding: 0;
+      overflow-y: scroll;
+      scrollbar-gutter: stable;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--foreground);
+      font-family: var(--ap-font);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: clip;
+    }
+
+    button, input, textarea, select, summary {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    button:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible,
+    [role="checkbox"]:focus-visible,
+    [role="switch"]:focus-visible {
+      outline: 2.5px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== App Shell: Mobile < 900px, macOS/iPadOS Sidebar >= 900px ===== */
+    .ap-shell {
+      min-height: 100vh;
+      display: block;
+    }
+
+    .ap-sidebar-slot {
+      display: none;
+    }
+
+    .ap-workspace {
+      min-width: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Liquid Glass (Functional Navigation Layer ONLY) */
+    .ap-glass {
+      background-color: color-mix(in srgb, var(--card) 74%, transparent);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+    }
+
+    /* Mobile Slim Top Toolbar */
+    .ap-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      min-height: 52px;
+      padding: 4px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 0.5px solid color-mix(in srgb, var(--border) 50%, transparent);
+    }
+
+    .ap-topbar-brand {
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--foreground);
+      white-space: nowrap;
+    }
+
+    .ap-demo-pill {
+      flex-shrink: 0;
+      min-height: 44px;
+      min-width: 92px;
+      padding: 0 12px;
+      border-radius: var(--ap-r-pill);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--primary);
+      transition: opacity 100ms ease, background-color 140ms var(--ap-ease);
+    }
+
+    .ap-demo-pill:hover {
+      background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+    }
+
+    .ap-demo-pill:active {
+      opacity: 0.72;
+    }
+
+    /* Main Content Column */
+    .ap-main {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 12px 16px 116px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* Large Title Page Header */
+    .ap-page-head {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 0 4px;
+    }
+
+    .ap-page-eyebrow {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      line-height: 1.25;
+    }
+
+    .ap-page-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 44px;
+    }
+
+    .ap-large-title {
+      margin: 0;
+      font-size: 32px;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
+      color: var(--foreground);
+    }
+
+    /* Calm Single-Line Inline Progress Indicator (No 3-box Wizard!) */
+    .ap-inline-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--muted-foreground);
+      flex-wrap: wrap;
+    }
+
+    .ap-step-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .ap-sdot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: color-mix(in srgb, var(--muted-foreground) 32%, transparent);
+    }
+
+    .ap-sdot-done {
+      background-color: var(--success);
+    }
+
+    .ap-sdot-active {
+      background-color: var(--primary);
+    }
+
+    .ap-sdot-warn {
+      background-color: var(--warning);
+    }
+
+    .ap-sdot-err {
+      background-color: var(--error);
+    }
+
+    /* ===== Apple Inset Grouped Sections ===== */
+    .ap-section {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .ap-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px 0 14px;
+      min-height: 24px;
+    }
+
+    .ap-sec-label {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      letter-spacing: -0.005em;
+      line-height: 1.3;
+    }
+
+    .ap-sec-action {
+      min-height: 44px;
+      min-width: 44px;
+      margin: -10px -4px -10px 0;
+      padding: 0 10px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: opacity 100ms ease, background-color 140ms var(--ap-ease);
+    }
+
+    .ap-sec-action:hover {
+      background-color: color-mix(in srgb, var(--primary) 9%, transparent);
+    }
+
+    .ap-sec-action:active {
+      opacity: 0.7;
+    }
+
+    .ap-sec-footer {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      line-height: 1.45;
+      padding: 0 14px;
+    }
+
+    /* Clean Opaque Grouped Container (NO radial glow, NO nested gray boxes) */
+    .ap-group {
+      background-color: var(--card);
+      border-radius: var(--ap-r-group);
+      border: 0.5px solid color-mix(in srgb, var(--border) 50%, transparent);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .ap-pad {
+      padding: 16px;
+    }
+
+    .ap-pad-lg {
+      padding: 18px 18px 16px;
+    }
+
+    /* Inset Hairline List Rows */
+    .ap-row {
+      position: relative;
+      width: 100%;
+      min-height: 52px;
+      padding: 11px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      background-color: transparent;
+      transition: background-color 120ms ease, opacity 100ms ease;
+    }
+
+    button.ap-row:hover,
+    summary.ap-row:hover {
+      background-color: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+    }
+
+    button.ap-row:active,
+    summary.ap-row:active {
+      background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+    }
+
+    .ap-row:focus-visible {
+      outline-offset: -3px;
+    }
+
+    .ap-hairline {
+      position: relative;
+    }
+
+    .ap-hairline::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 16px;
+      right: 0;
+      height: 0.5px;
+      background-color: color-mix(in srgb, var(--border) 72%, transparent);
+    }
+
+    .ap-hairline-icon::before {
+      left: 56px;
+    }
+
+    .ap-hairline-full::before {
+      left: 0;
+    }
+
+    .ap-row-lead {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .ap-row-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ap-ic-primary {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+    }
+
+    .ap-ic-success {
+      background-color: color-mix(in srgb, var(--success) 15%, transparent);
+      color: var(--success);
+    }
+
+    .ap-ic-chart2 {
+      background-color: color-mix(in srgb, var(--chart-2) 15%, transparent);
+      color: var(--chart-2);
+    }
+
+    .ap-ic-warning {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+    }
+
+    .ap-ic-error {
+      background-color: color-mix(in srgb, var(--error) 15%, transparent);
+      color: var(--error);
+    }
+
+    .ap-row-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .ap-row-title {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--foreground);
+      line-height: 1.3;
+    }
+
+    .ap-row-title-bold {
+      font-weight: 600;
+    }
+
+    .ap-row-sub {
+      font-size: 13px;
+      color: var(--muted-foreground);
+      line-height: 1.35;
+    }
+
+    .ap-row-trail {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+
+    .ap-row-val {
+      color: var(--foreground);
+      font-weight: 600;
+    }
+
+    button.ap-row.ap-row-selected {
+      background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+
+    .ap-row-metric-trail {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .ap-chev {
+      color: color-mix(in srgb, var(--muted-foreground) 68%, transparent);
+      flex-shrink: 0;
+    }
+
+    .ap-ellipsis {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Tone Text Colors (used sparingly!) */
+    .t-primary { color: var(--primary); }
+    .t-success { color: var(--success); }
+    .t-warning { color: var(--warning); }
+    .t-error { color: var(--error); }
+    .t-muted { color: var(--muted-foreground); }
+
+    /* Hero Today Card */
+    .ap-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .ap-hero-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    .ap-hero-metric {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .ap-hero-num {
+      font-size: 40px;
+      font-weight: 750;
+      letter-spacing: -0.035em;
+      line-height: 1.05;
+      color: var(--foreground);
+    }
+
+    .ap-hero-unit {
+      font-size: 17px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .ap-ring-wrap {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .ap-ring-cap {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+
+    .ap-spec-row {
+      display: grid;
+      grid-template-columns: 48px minmax(0, 1fr);
+      gap: 10px;
+      align-items: baseline;
+      padding: 11px 16px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .ap-spec-k {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+    }
+
+    .ap-strike {
+      font-size: 13px;
+      color: var(--muted-foreground);
+      text-decoration: line-through;
+    }
+
+    /* Callout Strip (Flat tonal tint inside or standalone) */
+    .ap-notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 13px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--foreground);
+      background-color: color-mix(in srgb, var(--warning) 10%, var(--card));
+    }
+
+    .ap-notice-error {
+      background-color: color-mix(in srgb, var(--error) 10%, var(--card));
+    }
+
+    .ap-notice-success {
+      background-color: color-mix(in srgb, var(--success) 10%, var(--card));
+    }
+
+    .ap-notice svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* ===== Apple Buttons (1 Prominent per View, ALL >= 44px, ZERO scale wobble) ===== */
+    .ap-btn {
+      min-height: 46px;
+      min-width: 44px;
+      padding: 0 18px;
+      border-radius: var(--ap-r-control);
+      font-size: 15px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-align: center;
+      transition: opacity 110ms ease, background-color 140ms var(--ap-ease);
+    }
+
+    .ap-btn:active {
+      opacity: 0.78;
+    }
+
+    .ap-btn-prominent {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      min-height: 48px;
+    }
+
+    .ap-btn-tinted {
+      background-color: color-mix(in srgb, var(--primary) 13%, var(--card));
+      color: var(--primary);
+    }
+
+    .ap-btn-tinted:hover {
+      background-color: color-mix(in srgb, var(--primary) 18%, var(--card));
+    }
+
+    .ap-btn-neutral {
+      background-color: color-mix(in srgb, var(--foreground) 6.5%, var(--card));
+      color: var(--foreground);
+    }
+
+    .ap-btn-neutral:hover {
+      background-color: color-mix(in srgb, var(--foreground) 10.5%, var(--card));
+    }
+
+    .ap-btn-plain {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background-color: transparent;
+      color: var(--primary);
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .ap-btn-plain:hover {
+      background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+
+    .ap-btn-plain-muted {
+      color: var(--muted-foreground);
+    }
+
+    .ap-btn-plain-danger {
+      color: var(--error);
+    }
+
+    .ap-btn-full {
+      width: 100%;
+    }
+
+    .ap-btn-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .ap-btn-row-asym {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .ap-icon-btn {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: var(--ap-r-pill);
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 140ms var(--ap-ease), color 140ms var(--ap-ease), opacity 100ms ease;
+    }
+
+    .ap-icon-btn:hover {
+      background-color: color-mix(in srgb, var(--foreground) 6.5%, transparent);
+      color: var(--foreground);
+    }
+
+    .ap-icon-btn:active {
+      opacity: 0.72;
+    }
+
+    .ap-icon-close {
+      background-color: color-mix(in srgb, var(--foreground) 7%, var(--card));
+      color: var(--muted-foreground);
+    }
+
+    /* Compact Apple Segmented Control (Visual 36px track, REAL 44px button hit boxes) */
+    .ap-seg {
+      display: grid;
+      padding: 3px;
+      border-radius: 10px;
+      background-color: color-mix(in srgb, var(--foreground) 7%, var(--card));
+      gap: 2px;
+      height: 38px;
+      align-items: center;
+      margin: 3px 0;
+    }
+
+    .ap-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ap-seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ap-seg-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+    .ap-seg-btn {
+      height: 44px;
+      min-width: 44px;
+      margin: -6px 0;
+      padding: 6px 0;
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+      background: transparent;
+      border-radius: 8px;
+    }
+
+    .ap-seg-face {
+      flex: 1;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      padding: 0 6px;
+      transition: background-color 140ms var(--ap-ease), color 140ms var(--ap-ease), box-shadow 140ms var(--ap-ease);
+    }
+
+    .ap-seg-btn[aria-pressed="true"] .ap-seg-face {
+      background-color: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 1px 2px color-mix(in srgb, black 12%, transparent), 0 2px 6px color-mix(in srgb, black 5%, transparent);
+    }
+
+    .ap-seg-btn:active .ap-seg-face {
+      opacity: 0.78;
+    }
+
+    /* Pill Toggle Chips (Constant width & weight) */
+    .ap-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .ap-chip {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 14px;
+      border-radius: var(--ap-r-pill);
+      background-color: color-mix(in srgb, var(--foreground) 6%, var(--card));
+      color: var(--foreground);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background-color 140ms var(--ap-ease), color 140ms var(--ap-ease), opacity 100ms ease;
+    }
+
+    .ap-chip:active {
+      opacity: 0.76;
+    }
+
+    .ap-chip[aria-pressed="true"] {
+      background-color: color-mix(in srgb, var(--primary) 15%, var(--card));
+      color: var(--primary);
+    }
+
+    /* Plantar 2x2 Selector inside grouped card (Subtle hairline feel, zero neon) */
+    .ap-plantar-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .ap-plantar-btn {
+      min-height: 54px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      background-color: color-mix(in srgb, var(--foreground) 4.5%, var(--card));
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-align: left;
+      transition: background-color 140ms var(--ap-ease), box-shadow 140ms var(--ap-ease), opacity 100ms ease;
+    }
+
+    .ap-plantar-btn:active {
+      opacity: 0.78;
+    }
+
+    .ap-pdot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .ap-pdot-success { background-color: var(--success); }
+    .ap-pdot-chart2 { background-color: var(--chart-2); }
+    .ap-pdot-warning { background-color: var(--warning); }
+    .ap-pdot-error { background-color: var(--error); }
+    .ap-pdot-primary { background-color: var(--primary); }
+    .ap-pdot-muted { background-color: color-mix(in srgb, var(--muted-foreground) 32%, transparent); }
+
+    .ap-p-active-success {
+      background-color: color-mix(in srgb, var(--success) 12%, var(--card));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--success) 52%, transparent);
+    }
+
+    .ap-p-active-chart2 {
+      background-color: color-mix(in srgb, var(--chart-2) 12%, var(--card));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--chart-2) 52%, transparent);
+    }
+
+    .ap-p-active-warning {
+      background-color: color-mix(in srgb, var(--warning) 13%, var(--card));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warning) 56%, transparent);
+    }
+
+    .ap-p-active-error {
+      background-color: color-mix(in srgb, var(--error) 13%, var(--card));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--error) 56%, transparent);
+    }
+
+    /* Native Apple Stepper */
+    .ap-stepper {
+      display: grid;
+      grid-template-columns: 60px minmax(0, 1fr) 60px;
+      align-items: center;
+      min-height: 48px;
+    }
+
+    .ap-step-btn {
+      min-height: 44px;
+      min-width: 52px;
+      border-radius: 10px;
+      background-color: color-mix(in srgb, var(--foreground) 6.5%, var(--card));
+      color: var(--foreground);
+      font-size: 14px;
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 90ms ease;
+    }
+
+    .ap-step-btn:active {
+      opacity: 0.7;
+    }
+
+    .ap-step-val {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--foreground);
+      white-space: nowrap;
+    }
+
+    /* Monochrome 4-Cell Summary Grid inside grouped container */
+    .ap-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ap-kpi-cell {
+      position: relative;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .ap-kpi-cell:nth-child(even)::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 12px;
+      bottom: 12px;
+      width: 0.5px;
+      background-color: color-mix(in srgb, var(--border) 68%, transparent);
+    }
+
+    .ap-kpi-cell:nth-child(n+3)::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 0.5px;
+      background-color: color-mix(in srgb, var(--border) 68%, transparent);
+    }
+
+    .ap-kpi-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ap-kpi-val {
+      font-size: 24px;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: var(--foreground);
+      white-space: nowrap;
+    }
+
+    .ap-kpi-sub {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    /* 7-Day Minimal Weekly Strip */
+    .ap-week-row {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 2px;
+      padding: 14px 10px 12px;
+      text-align: center;
+    }
+
+    .ap-day-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ap-day-lbl {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .ap-day-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: color-mix(in srgb, var(--foreground) 5.5%, var(--card));
+      color: var(--muted-foreground);
+    }
+
+    .ap-dc-done {
+      background-color: color-mix(in srgb, var(--success) 15%, var(--card));
+      color: var(--success);
+    }
+
+    .ap-dc-today {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .ap-dc-warn {
+      background-color: color-mix(in srgb, var(--warning) 16%, var(--card));
+      color: var(--warning);
+    }
+
+    .ap-dc-err {
+      background-color: color-mix(in srgb, var(--error) 16%, var(--card));
+      color: var(--error);
+    }
+
+    .ap-dc-outdoor {
+      background-color: color-mix(in srgb, var(--chart-2) 15%, var(--card));
+      color: var(--chart-2);
+    }
+
+    .ap-day-sub {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+
+    /* 7-Segment Cooldown Track */
+    .ap-cooldown-bar {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .ap-cooldown-seg {
+      height: 7px;
+      border-radius: var(--ap-r-pill);
+      background-color: color-mix(in srgb, var(--error) 20%, var(--card));
+    }
+
+    .ap-cooldown-seg-done {
+      background-color: var(--success);
+    }
+
+    /* Adherence Thin Bars */
+    .ap-adh-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      padding: 14px 16px 16px;
+    }
+
+    .ap-adh-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+
+    .ap-bar-track {
+      height: 6px;
+      border-radius: var(--ap-r-pill);
+      background-color: color-mix(in srgb, var(--foreground) 8%, var(--card));
+      overflow: hidden;
+    }
+
+    .ap-bar-fill {
+      height: 100%;
+      border-radius: var(--ap-r-pill);
+    }
+
+    /* Charts */
+    .ap-chart-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+
+    .ap-svg-hit {
+      cursor: pointer;
+    }
+
+    .ap-controls-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .ap-controls-pair {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* 28-Day Plantar Matrix */
+    .ap-matrix-head,
+    .ap-matrix-row {
+      display: grid;
+      grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+      gap: 5px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .ap-matrix-head {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      margin-bottom: 5px;
+    }
+
+    .ap-matrix-row {
+      margin-bottom: 5px;
+    }
+
+    .ap-matrix-wk {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      text-align: left;
+    }
+
+    .ap-mcell {
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .ap-mc-0 {
+      background-color: color-mix(in srgb, var(--success) 15%, var(--card));
+      color: var(--success);
+    }
+
+    .ap-mc-1 {
+      background-color: color-mix(in srgb, var(--warning) 22%, var(--card));
+      color: var(--warning);
+    }
+
+    .ap-mc-2 {
+      background-color: var(--error);
+      color: var(--primary-foreground);
+    }
+
+    /* 52-Week Snap Rail */
+    .ap-rail {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      padding: 14px 16px 10px;
+      scrollbar-width: none;
+    }
+
+    .ap-rail::-webkit-scrollbar {
+      display: none;
+    }
+
+    .ap-wk-pill {
+      scroll-snap-align: start;
+      flex-shrink: 0;
+      width: 68px;
+      min-height: 64px;
+      padding: 8px 4px;
+      border-radius: 12px;
+      background-color: color-mix(in srgb, var(--foreground) 4.5%, var(--card));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      transition: background-color 140ms var(--ap-ease), box-shadow 140ms var(--ap-ease);
+    }
+
+    .ap-wk-pill[aria-pressed="true"] {
+      background-color: color-mix(in srgb, var(--primary) 13%, var(--card));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 52%, transparent);
+    }
+
+    .ap-wk-deload {
+      background-color: color-mix(in srgb, var(--chart-2) 10%, var(--card));
+    }
+
+    /* Apple Green Switch (51x31px inside 56px row) */
+    .ap-switch-track {
+      width: 51px;
+      height: 31px;
+      border-radius: var(--ap-r-pill);
+      padding: 2px;
+      background-color: color-mix(in srgb, var(--muted-foreground) 30%, var(--card));
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      transition: background-color 200ms var(--ap-ease);
+    }
+
+    .ap-switch-knob {
+      width: 27px;
+      height: 27px;
+      border-radius: 50%;
+      background-color: color-mix(in srgb, white 96%, var(--card));
+      box-shadow: 0 2px 6px color-mix(in srgb, black 22%, transparent);
+      transform: translateX(0);
+      transition: transform 200ms var(--ap-ease);
+    }
+
+    [aria-checked="true"] .ap-switch-track {
+      background-color: var(--success);
+    }
+
+    [aria-checked="true"] .ap-switch-knob {
+      transform: translateX(20px);
+    }
+
+    /* Custom Round Checkbox (44x44px hit target) */
+    .ap-check-btn {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      margin-left: -10px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ap-check-circle {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.8px solid color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms var(--ap-ease), border-color 140ms var(--ap-ease);
+    }
+
+    .ap-check-btn[aria-checked="true"] .ap-check-circle {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    /* Text Inputs & Preformatted */
+    .ap-textarea {
+      width: 100%;
+      min-height: 118px;
+      padding: 12px 14px;
+      border: 0;
+      border-radius: var(--ap-r-control);
+      background-color: color-mix(in srgb, var(--foreground) 5%, var(--card));
+      color: var(--foreground);
+      font-family: var(--ap-font);
+      font-size: 15px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .ap-textarea::placeholder {
+      color: var(--muted-foreground);
+    }
+
+    .ap-textarea:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: 0;
+    }
+
+    .ap-note-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: var(--ap-r-control);
+      background-color: color-mix(in srgb, var(--foreground) 5%, var(--card));
+      color: var(--foreground);
+      font-family: var(--ap-font);
+      font-size: 15px;
+    }
+
+    .ap-note-input::placeholder {
+      color: var(--muted-foreground);
+    }
+
+    .ap-note-input:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: 0;
+    }
+
+    .ap-pre {
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 14px;
+      border-radius: var(--ap-r-control);
+      background-color: color-mix(in srgb, var(--foreground) 4.5%, var(--card));
+      font-family: var(--ap-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      max-height: 300px;
+      overflow-y: auto;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .ap-page-intro {
+      margin: 6px 0 8px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted-foreground);
+    }
+
+    .ap-takeaway {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .ap-kpi-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .ap-kpi-3 .ap-kpi-cell + .ap-kpi-cell::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 14px;
+      bottom: 14px;
+      width: 0.5px;
+      background-color: color-mix(in srgb, var(--border) 68%, transparent);
+    }
+
+    .ap-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    .ap-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .ap-ldot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--ap-r-pill);
+      flex-shrink: 0;
+    }
+
+    .ap-ldot-cool { background-color: var(--chart-1); }
+    .ap-ldot-humid { background-color: var(--card); border: 2px solid var(--warning); }
+    .ap-ldot-success { background-color: var(--success); }
+
+    .ap-lbar {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background-color: color-mix(in srgb, var(--chart-2) 28%, transparent);
+      flex-shrink: 0;
+    }
+
+    .ap-lband {
+      width: 14px;
+      height: 8px;
+      border-radius: 2px;
+      background-color: color-mix(in srgb, var(--success) 24%, transparent);
+      flex-shrink: 0;
+    }
+
+    .ap-lswatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .ap-lswatch-norm { background-color: color-mix(in srgb, var(--chart-1) 32%, transparent); }
+    .ap-lswatch-deload { background-color: color-mix(in srgb, var(--chart-2) 55%, transparent); }
+    .ap-lswatch-sel { background-color: var(--primary); }
+
+    .ap-preview-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 14px;
+      border-radius: var(--ap-r-control);
+      background-color: color-mix(in srgb, var(--foreground) 4.5%, var(--card));
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .ap-pv-item {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr);
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .ap-pv-k {
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    details.ap-details > summary {
+      list-style: none;
+      cursor: pointer;
+    }
+
+    details.ap-details > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    /* Sync Bar */
+    .ap-sync-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px 10px 16px;
+      background-color: color-mix(in srgb, var(--primary) 10%, var(--card));
+      border-radius: 16px;
+      min-height: 58px;
+    }
+
+    /* ===== iOS 26 Floating Liquid Glass Capsule Tab Bar (< 900px) ===== */
+    .ap-edge-fade {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 88px;
+      z-index: 32;
+      pointer-events: none;
+      background: linear-gradient(to top, var(--background) 18%, transparent);
+    }
+
+    .ap-tabbar {
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 35;
+      width: min(calc(100vw - 24px), 368px);
+      padding: 4px 6px;
+      border-radius: 28px;
+      border: 0.5px solid color-mix(in srgb, white 22%, var(--border));
+      box-shadow: 0 8px 28px color-mix(in srgb, black 14%, transparent), inset 0 0.5px 0 color-mix(in srgb, white 35%, transparent);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 2px;
+    }
+
+    .ap-tab-btn {
+      position: relative;
+      min-height: 50px;
+      min-width: 44px;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      transition: color 140ms var(--ap-ease), background-color 140ms var(--ap-ease), opacity 90ms ease;
+    }
+
+    .ap-tab-btn:active {
+      opacity: 0.72;
+    }
+
+    .ap-tab-btn[aria-selected="true"] {
+      color: var(--primary);
+      background-color: color-mix(in srgb, var(--foreground) 5.5%, transparent);
+    }
+
+    .ap-badge-dot {
+      position: absolute;
+      top: 7px;
+      right: calc(50% - 17px);
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--error);
+    }
+
+    /* ===== macOS / iPadOS Left Sidebar (>= 900px) ===== */
+    .ap-sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 244px;
+      padding: 20px 14px 18px;
+      background-color: color-mix(in srgb, var(--sidebar) 90%, transparent);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border-right: 0.5px solid color-mix(in srgb, var(--border) 68%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .ap-sb-brand {
+      padding: 4px 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ap-sb-title {
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      color: var(--foreground);
+    }
+
+    .ap-sb-sub {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    .ap-sb-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ap-sb-item {
+      position: relative;
+      width: 100%;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--foreground);
+      text-align: left;
+      transition: background-color 120ms ease, opacity 90ms ease;
+    }
+
+    .ap-sb-item:hover {
+      background-color: color-mix(in srgb, var(--foreground) 5%, transparent);
+    }
+
+    .ap-sb-item:active {
+      opacity: 0.78;
+    }
+
+    .ap-sb-item[aria-selected="true"] {
+      background-color: color-mix(in srgb, var(--primary) 13%, transparent);
+      color: var(--primary);
+    }
+
+    .ap-sb-dot {
+      margin-left: auto;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--error);
+    }
+
+    .ap-sb-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 0.5px solid color-mix(in srgb, var(--border) 60%, transparent);
+    }
+
+    /* ===== Unified Bottom Sheet / Dialog ===== */
+    .ap-backdrop {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 60;
+      background-color: color-mix(in srgb, black 44%, transparent);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overscroll-behavior: contain;
+    }
+
+    .ap-backdrop-enter {
+      animation: apFade 160ms ease-out;
+    }
+
+    .ap-sheet {
+      width: 100%;
+      max-width: 500px;
+      max-height: calc(100% - 44px);
+      overflow: hidden;
+      background-color: var(--sidebar, var(--background));
+      border-top: 0.5px solid color-mix(in srgb, var(--foreground) 12%, var(--border));
+      border-radius: 24px 24px 0 0;
+      padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+      box-shadow: 0 -10px 36px color-mix(in srgb, black 22%, transparent);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ap-sheet-enter {
+      animation: apSlideUp 220ms var(--ap-ease);
+    }
+
+    .ap-grabber {
+      width: 36px;
+      height: 5px;
+      border-radius: var(--ap-r-pill);
+      background-color: color-mix(in srgb, var(--muted-foreground) 34%, transparent);
+      margin: 0 auto;
+      flex-shrink: 0;
+    }
+
+    .ap-sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 4px;
+      margin-top: 10px;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+
+    .ap-sheet-body {
+      display: block;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding-bottom: 4px;
+    }
+
+    .ap-sheet-body > * + * {
+      margin-top: 14px;
+    }
+
+    .ap-sheet-foot {
+      flex-shrink: 0;
+      padding-top: 12px;
+    }
+
+    .ap-sheet-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    /* Toast */
+    .ap-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 70;
+      max-width: calc(100vw - 32px);
+      padding: 10px 18px;
+      border-radius: var(--ap-r-pill);
+      background-color: var(--foreground);
+      color: var(--background);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 8px 24px color-mix(in srgb, black 20%, transparent);
+      animation: apFade 140ms ease-out;
+    }
+
+    .ap-mt-8 { margin-top: 8px; }
+    .ap-mt-12 { margin-top: 12px; }
+    .ap-mt-14 { margin-top: 14px; }
+    .ap-stack { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+    @keyframes apFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes apSlideUp {
+      from { transform: translateY(22px); opacity: 0.8; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* ===== Responsive Breakpoints ===== */
+    @media (min-width: 640px) {
+      .ap-controls-bar {
+        flex-direction: row;
+        align-items: center;
+      }
+      .ap-controls-pair {
+        flex: 1;
+      }
+      .ap-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .ap-kpi-cell:nth-child(n+3)::after {
+        display: none;
+      }
+      .ap-kpi-cell + .ap-kpi-cell::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 14px;
+        bottom: 14px;
+        width: 0.5px;
+        background-color: color-mix(in srgb, var(--border) 68%, transparent);
+      }
+      .ap-backdrop {
+        align-items: center;
+        padding: 24px;
+      }
+      .ap-sheet {
+        border: 0.5px solid color-mix(in srgb, var(--foreground) 12%, var(--border));
+        border-radius: 24px;
+        padding: 20px 20px 22px;
+        max-height: calc(100% - 48px);
+      }
+      .ap-grabber {
+        display: none;
+      }
+      .ap-rail {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        overflow-x: visible;
+      }
+      .ap-wk-pill {
+        width: 100%;
+      }
+    }
+
+    @media (min-width: 900px) {
+      .ap-shell {
+        display: grid;
+        grid-template-columns: 244px minmax(0, 1fr);
+      }
+      .ap-sidebar-slot {
+        display: block;
+      }
+      .ap-topbar-slot,
+      .ap-nav-slot {
+        display: none;
+      }
+      .ap-main {
+        padding: 28px 32px 64px;
+      }
+      .ap-large-title {
+        font-size: 34px;
+      }
+      .ap-toast {
+        bottom: 24px;
+        left: calc(50% + 122px);
+      }
+    }
+
+    /* ===== System Accessibility Settings ===== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      .ap-glass,
+      .ap-sidebar,
+      .ap-topbar,
+      .ap-tabbar {
+        background-color: var(--card);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+    }
+
+    @media (prefers-contrast: more) {
+      .ap-group,
+      .ap-tabbar {
+        border-color: var(--border);
+        border-width: 1px;
+      }
+      .ap-hairline::before {
+        background-color: var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="ap-shell">
+    <div id="rf-sidebar-slot" class="ap-sidebar-slot"></div>
+    <div class="ap-workspace">
+      <div id="rf-header-slot" class="ap-topbar-slot"></div>
+      <main id="rf-main-slot" class="ap-main"></main>
+    </div>
+    <div id="rf-nav-slot" class="ap-nav-slot"></div>
+    <div id="rf-toast-slot"></div>
+    <div id="rf-sheet-slot"></div>
+  </div>
+
+  <script id="hydrated-state" type="application/json">
+__PACELAB_HYDRATED_STATE__
+  </script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var RAW_STATE = null;
+      try {
+        RAW_STATE = JSON.parse(document.getElementById("hydrated-state").textContent);
+      } catch (err) {
+        RAW_STATE = null;
+      }
+
+      if (!RAW_STATE) {
+        var rootErr = document.getElementById("rf-main-slot");
+        var errBox = document.createElement("div");
+        errBox.className = "ap-group ap-pad t-error";
+        errBox.textContent = "資料快照解析失敗，請重新產生頁面。";
+        rootErr.appendChild(errBox);
+        return;
+      }
+
+      // ===== Safe DOM & SVG Builders (textContent only) =====
+      function el(tag, attrs, children) {
+        var node = document.createElement(tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            var v = attrs[k];
+            if (v === null || v === undefined || v === false) return;
+            if (k === "class") node.className = v;
+            else if (k === "text") node.textContent = String(v);
+            else if (k.indexOf("on") === 0 && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+            else if (v === true) node.setAttribute(k, "");
+            else node.setAttribute(k, String(v));
+          });
+        }
+        if (children !== undefined && children !== null) {
+          (Array.isArray(children) ? children : [children]).forEach(function (c) {
+            if (c === null || c === undefined || c === false) return;
+            node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+          });
+        }
+        return node;
+      }
+
+      var SVG_NS = "http://www.w3.org/2000/svg";
+      function svgEl(tag, attrs, children) {
+        var node = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            var v = attrs[k];
+            if (v === null || v === undefined || v === false) return;
+            if (k.indexOf("on") === 0 && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+            else node.setAttribute(k, String(v));
+          });
+        }
+        if (children !== undefined && children !== null) {
+          (Array.isArray(children) ? children : [children]).forEach(function (c) {
+            if (c === null || c === undefined || c === false) return;
+            node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+          });
+        }
+        return node;
+      }
+
+      function icon(name, size) {
+        var s = size || 20;
+        var svg = svgEl("svg", {
+          width: s, height: s, viewBox: "0 0 24 24",
+          fill: "none", stroke: "currentColor",
+          "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round",
+          "aria-hidden": "true"
+        });
+        var paths = {
+          flame: ["M12 3c.9 3.1 4.2 5.2 4.2 9.1a4.2 4.2 0 1 1-8.4 0c0-1.6.7-3.1 1.6-4.2-.2 1.4.4 2.3 1.4 2.5C10.5 7.9 11.4 5.5 12 3Z"],
+          list: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
+          trend: ["M3 16l6-6 4 4 8-8", "M15 6h6v6"],
+          coach: ["M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+          sliders: ["M4 7h10", "M18 7h2", "M4 17h4", "M12 17h8", "M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0", "M8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0"],
+          info: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z", "M12 16v-4", "M12 8h.01"],
+          close: ["M18 6L6 18", "M6 6l12 12"],
+          check: ["M5 13l4 4L19 7"],
+          lock: ["M6 11h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z", "M8 11V7a4 4 0 1 1 8 0v4"],
+          shield: ["M12 3l7 3v6c0 4.6-3 7.8-7 9-4-1.2-7-4.4-7-9V6l7-3Z"],
+          chevronRight: ["M9 18l6-6-6-6"],
+          chevronDown: ["M6 9l6 6 6-6"],
+          chevronUp: ["M18 15l-6-6-6 6"],
+          copy: ["M9 9h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z", "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"],
+          alert: ["M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z", "M12 9v4", "M12 17h.01"],
+          sun: ["M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z", "M12 2v2", "M12 20v2", "M4.9 4.9l1.4 1.4", "M17.7 17.7l1.4 1.4", "M2 12h2", "M20 12h2", "M4.9 19.1l1.4-1.4", "M17.7 6.3l1.4-1.4"],
+          route: ["M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z", "M18 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z", "M9 16h3a3 3 0 0 0 3-3v-2"],
+          plus: ["M12 5v14", "M5 12h14"],
+          minus: ["M5 12h14"],
+          activity: ["M22 12h-4l-3 7-6-14-3 7H2"]
+        };
+        (paths[name] || paths.info).forEach(function (d) { svg.appendChild(svgEl("path", { d: d })); });
+        return svg;
+      }
+
+      // Signature minimalist Apple Fitness concentric progress ring
+      function weeklyRing(runsDone, runsPlan, strDone, strPlan) {
+        var size = 56;
+        var c = size / 2;
+        var r1 = 23, r2 = 15;
+        var circ1 = 2 * Math.PI * r1;
+        var circ2 = 2 * Math.PI * r2;
+        var f1 = Math.max(0.03, Math.min(1, runsDone / runsPlan));
+        var f2 = Math.max(0.03, Math.min(1, strDone / strPlan));
+        var svg = svgEl("svg", {
+          width: size, height: size, viewBox: "0 0 " + size + " " + size,
+          role: "img", "aria-label": "本週跑次 " + runsDone + "/" + runsPlan + "，護腿 " + strDone + "/" + strPlan
+        }, [
+          svgEl("circle", { cx: c, cy: c, r: r1, fill: "none", stroke: "var(--primary)", "stroke-opacity": 0.16, "stroke-width": 5.5 }),
+          svgEl("circle", {
+            cx: c, cy: c, r: r1, fill: "none", stroke: "var(--primary)", "stroke-width": 5.5,
+            "stroke-linecap": "round", "stroke-dasharray": circ1.toFixed(1),
+            "stroke-dashoffset": (circ1 * (1 - f1)).toFixed(1),
+            transform: "rotate(-90 " + c + " " + c + ")"
+          }),
+          svgEl("circle", { cx: c, cy: c, r: r2, fill: "none", stroke: "var(--success)", "stroke-opacity": 0.18, "stroke-width": 5.5 }),
+          svgEl("circle", {
+            cx: c, cy: c, r: r2, fill: "none", stroke: "var(--success)", "stroke-width": 5.5,
+            "stroke-linecap": "round", "stroke-dasharray": circ2.toFixed(1),
+            "stroke-dashoffset": (circ2 * (1 - f2)).toFixed(1),
+            transform: "rotate(-90 " + c + " " + c + ")"
+          })
+        ]);
+        return el("div", { class: "ap-ring-wrap" }, [
+          svg,
+          el("span", { class: "ap-ring-cap tabular", text: "跑 " + runsDone + "/" + runsPlan + " · 護腿 " + strDone + "/" + strPlan })
+        ]);
+      }
+
+      // Apple Segmented Control (Visual 36px track, REAL 44px button hit boxes)
+      function segmented(colsClass, items) {
+        return el("div", { class: "ap-seg " + colsClass, role: "group" }, items.map(function (it) {
+          return el("button", {
+            type: "button",
+            class: "ap-seg-btn tabular",
+            "aria-pressed": it.active ? "true" : "false",
+            onClick: it.onClick
+          }, [
+            el("span", { class: "ap-seg-face", text: it.label })
+          ]);
+        }));
+      }
+
+      function sectionBlock(title, actionNode, groupNode, footerText) {
+        var head = (title || actionNode) ? el("div", { class: "ap-sec-head" }, [
+          title ? el("h2", { class: "ap-sec-label", text: title }) : el("span"),
+          actionNode || null
+        ]) : null;
+        return el("section", { class: "ap-section" }, [
+          head,
+          groupNode,
+          footerText ? el("div", { class: "ap-sec-footer", text: footerText }) : null
+        ]);
+      }
+
+      function infoAction(key, label) {
+        return el("button", {
+          type: "button",
+          class: "ap-sec-action",
+          "aria-label": "查看證據與規則說明",
+          onClick: function () {
+            state.activeEvidenceKey = key;
+            state.sheet = "evidence";
+            render();
+          }
+        }, [icon("info", 16), label ? el("span", { text: label }) : null]);
+      }
+
+      function computeShortHash(str) {
+        var h1 = 0xdeadbeef ^ str.length;
+        var h2 = 0x41c6ce57 ^ str.length;
+        for (var i = 0; i < str.length; i++) {
+          var ch = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return ("00000000" + (h1 >>> 0).toString(16)).slice(-8) + ("00000000" + (h2 >>> 0).toString(16)).slice(-8);
+      }
+
+      function safeJsonParse(raw) {
+        var forbidden = { "__proto__": true, "constructor": true, "prototype": true };
+        return JSON.parse(raw, function (key, value) {
+          if (forbidden[key]) throw new Error("偵測到不安全的物件鍵：" + key);
+          return value;
+        });
+      }
+
+      function detectTheme() {
+        var root = document.documentElement;
+        if (root.classList.contains("light")) return "light";
+        if (root.classList.contains("dark")) return "dark";
+        try {
+          var bg = getComputedStyle(document.body).backgroundColor || "";
+          var m = bg.match(/\d+/g);
+          if (m && m.length >= 3) return (0.299 * Number(m[0]) + 0.587 * Number(m[1]) + 0.114 * Number(m[2])) > 140 ? "light" : "dark";
+        } catch (e) {}
+        return "auto";
+      }
+
+      function maskNotesPII(text) {
+        return text
+          .replace(/09\d{2}[-\s]?\d{3}[-\s]?\d{3}/g, "[已隱藏電話]")
+          .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[已隱藏信箱]")
+          .replace(/台北市[^\s，。；]+號/g, "[已隱藏地址]");
+      }
+
+      function formatDuration(mins) {
+        var h = Math.floor(mins / 60), m = mins % 60;
+        return h === 0 ? m + " 分" : h + "h " + (m < 10 ? "0" + m : m) + "m";
+      }
+
+      function monotoneSplinePath(pts) {
+        if (pts.length === 0) return "";
+        if (pts.length === 1) return "M " + pts[0].x.toFixed(1) + " " + pts[0].y.toFixed(1);
+        if (pts.length === 2) return "M " + pts[0].x.toFixed(1) + " " + pts[0].y.toFixed(1) + " L " + pts[1].x.toFixed(1) + " " + pts[1].y.toFixed(1);
+        var n = pts.length, dx = [], dy = [], m = [];
+        for (var i = 0; i < n - 1; i++) {
+          dx[i] = pts[i + 1].x - pts[i].x;
+          dy[i] = pts[i + 1].y - pts[i].y;
+          m[i] = dx[i] === 0 ? 0 : dy[i] / dx[i];
+        }
+        var tan = [m[0]];
+        tan[n - 1] = m[n - 2];
+        for (var j = 1; j < n - 1; j++) tan[j] = (m[j - 1] * m[j] <= 0) ? 0 : (m[j - 1] + m[j]) / 2;
+        for (var k = 0; k < n - 1; k++) {
+          if (Math.abs(m[k]) < 1e-6) { tan[k] = 0; tan[k + 1] = 0; }
+          else {
+            var a = tan[k] / m[k], b = tan[k + 1] / m[k], s = a * a + b * b;
+            if (s > 9) { var t = 3 / Math.sqrt(s); tan[k] = t * a * m[k]; tan[k + 1] = t * b * m[k]; }
+          }
+        }
+        var d = "M " + pts[0].x.toFixed(1) + " " + pts[0].y.toFixed(1);
+        for (var p = 0; p < n - 1; p++) {
+          var h = dx[p] / 3;
+          d += " C " + (pts[p].x + h).toFixed(1) + " " + (pts[p].y + tan[p] * h).toFixed(1) + ", " +
+            (pts[p + 1].x - h).toFixed(1) + " " + (pts[p + 1].y - tan[p + 1] * h).toFixed(1) + ", " +
+            pts[p + 1].x.toFixed(1) + " " + pts[p + 1].y.toFixed(1);
+        }
+        return d;
+      }
+
+      var SYMPTOM_WATCH = RAW_STATE.symptom_watch || {
+        mode: "injury_watch", site: "plantar", label: "晨起第一步足底緊痛",
+        yellow_threshold: 2, red_threshold: 4, cooldown_days: 7, cooldown_max_score: 1
+      };
+      var IS_GENERAL_WATCH = SYMPTOM_WATCH.mode === "general";
+      // ===== Modular Progress Metric Registry (Plug-and-Play Slots) =====
+      // Easy to swap/add/remove metrics later without changing the Progress UI shell.
+      var PROGRESS_METRICS = [
+        {
+          id: "ef", cat: "fitness", defaultOn: true,
+          title: "同心率配速", sub: "固定河濱平路 · 146 bpm",
+          val: "6:15 /km", delta: "12 週快 16 秒", deltaCls: "t-success",
+          evidenceKey: "durability_heat"
+        },
+        {
+          id: "pahr", cat: "fitness", defaultOn: true,
+          title: "長跑後段穩定度", sub: "後半段心率漂移（< 5% 穩定）",
+          val: "3.4%", delta: "較 12 週前 −3.2%", deltaCls: "t-success",
+          evidenceKey: "durability_heat"
+        },
+        {
+          id: "adherence", cat: "fitness", defaultOn: true,
+          title: "課表維持率", sub: "每週 4 跑完成比例（含保鏈）",
+          val: "94%", delta: "累計維持率", deltaCls: "t-muted",
+          evidenceKey: "no_makeup",
+          series12: [100, 100, 100, 100, 75, 100, 100, 100, 100, 100, 75, 100]
+        },
+        {
+          id: "gct", cat: "fitness", defaultOn: false,
+          title: "後段觸地時間變化", sub: "尾聲步態維持（越近 0 ms 越穩）",
+          val: "+6 ms", delta: "原 +17 ms", deltaCls: "t-success",
+          evidenceKey: "progress_four",
+          unit: " ms", prefix: "+",
+          series12: [17, 15, 14, 15, 12, 11, 13, 9, 8, 7, 9, 6]
+        },
+        {
+          id: "ctl", cat: "fitness", defaultOn: false,
+          title: "長期訓練負荷 (CTL)", sub: "室內＋戶外累積體能指數",
+          val: "41", delta: "狀態 −4 正常", deltaCls: "t-muted",
+          evidenceKey: "btrimp_eq",
+          unit: "", prefix: "",
+          series12: [25, 26, 28, 30, 32, 31, 34, 36, 38, 37, 39, 41]
+        },
+        {
+          id: "plantar", cat: "recovery", defaultOn: true,
+          title: IS_GENERAL_WATCH ? SYMPTOM_WATCH.label : "晨起足底狀態",
+          sub: IS_GENERAL_WATCH ? "痠痛與 RHR/HRV 恢復判斷（0–10 分）" : "起床第一步緊痛（0–10 分）",
+          val: "0 分", delta: "連 7 天穩定", deltaCls: "t-success",
+          evidenceKey: "plantar_p0",
+          series12: [1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 2, 0]
+        },
+        {
+          id: "rhr", cat: "recovery", defaultOn: true,
+          title: "靜止心率", sub: "7 日晨間恢復基準",
+          val: "52 bpm", delta: "較 12 週前 −3", deltaCls: "t-success",
+          evidenceKey: "progress_four",
+          unit: " bpm", prefix: "",
+          series12: [55, 55, 54, 54, 54, 53, 54, 53, 53, 52, 53, 52]
+        },
+        {
+          id: "weight", cat: "recovery", defaultOn: true,
+          title: "空腹體重", sub: "7 日均線（上半年目標 69–71 kg）",
+          val: "72.2 kg", delta: "−0.20 kg/週", deltaCls: "t-success",
+          evidenceKey: "progress_four"
+        },
+        {
+          id: "hrv", cat: "recovery", defaultOn: false,
+          title: "夜間 HRV", sub: "個人正常區間 52–65 ms",
+          val: "58 ms", delta: "正常區間內", deltaCls: "t-success",
+          evidenceKey: "progress_four",
+          unit: " ms", prefix: "",
+          series12: [54, 55, 56, 53, 57, 58, 55, 59, 60, 61, 56, 58]
+        },
+        {
+          id: "acwr", cat: "recovery", defaultOn: false,
+          title: "傳統負荷比 (ACWR)", sub: "近 7 天 / 28 天比值（僅供對照）",
+          val: "1.08", delta: "不作紅燈依據", deltaCls: "t-muted",
+          evidenceKey: "acwr_note",
+          unit: "", prefix: "", decimals: 2,
+          series12: [1.04, 0.88, 1.06, 1.09, 1.02, 0.86, 1.05, 1.07, 1.03, 0.89, 0.98, 1.08]
+        }
+      ];
+
+      function defaultVisibleMetrics() {
+        var out = {};
+        PROGRESS_METRICS.forEach(function (m) { out[m.id] = m.defaultOn; });
+        return out;
+      }
+
+      var prevSheet = null;
+      var state = {
+        tab: "today",
+        _lastTab: "today",
+        scenario: "normal_overtime",
+        sheet: null,
+        activeEvidenceKey: null,
+        activeActivityId: null,
+        plantar: 0,
+        plantarSubOpen: false,
+        checkinSaved: false,
+        weightInput: 72.3,
+        weightConfirmed: null,
+        isWeekend: false,
+        overtimeMode: "full",
+        slidTarget: "週四晚",
+        plantarClearDays: 0,
+        inboxMode: "none",
+        inboxArchived: false,
+        showSealedPace: false,
+        talkBand: null,
+        legDone: null,
+        painWorsening: false,
+        painConfirmOpen: false,
+        cadenceLockSim: false,
+        hrVerdict: null,
+        weatherTags: ["台北濕熱"],
+        strengthCount: 1,
+        restStrengthAdded: false,
+        lastStrengthActId: null,
+        manualDuration: 30,
+        manualTrack: "treadmill",
+        activities: RAW_STATE.activities_seed.slice(),
+        addedMinutesWeek: 0,
+        addedOutdoorKmWeek: 0,
+        addedRunsWeek: 0,
+        addedStrengthWeek: 0,
+        logPeriod: "week",
+        logChartMode: "minutes",
+        logFilter: "all",
+        selectedVolWeekIdx: 7,
+        showActivitySealed: false,
+        progressCat: "fitness",
+        activeMetricId: "ef",
+        lastFitnessMetric: "ef",
+        lastRecoveryMetric: "plantar",
+        visibleMetrics: defaultVisibleMetrics(),
+        chartRange: 12,
+        efMode: "raw",
+        selectedPointIdx: 11,
+        selectedWeekId: "2027-W14",
+        coachBadge: true,
+        coachExported: false,
+        coachApplied: false,
+        coachPreviewOpen: false,
+        coachPreviewMode: "plain",
+        includeNotes: false,
+        coachNote: "前週三跟物理治療師約在台北市中山區明水路100號，電話 0912-345-678，mail runner@example.com，建議加強小腿肌力。",
+        coachInput: "",
+        coachParseResult: null,
+        diffChecks: {},
+        diffSafeOverrides: {},
+        selectedGate: "dajia",
+        syncCmd: "",
+        clipboardStatus: (navigator.clipboard && typeof navigator.clipboard.writeText === "function") ? "ready" : "fallback",
+        copyFallbackText: "",
+        toast: ""
+      };
+
+      function activeGateName() {
+        var g = RAW_STATE.park_gates.filter(function (x) { return x.id === state.selectedGate; })[0];
+        return g ? g.short : "大佳河濱";
+      }
+
+      var toastTimer = null;
+      function showToast(text) {
+        state.toast = text;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { state.toast = ""; render(); }, 2500);
+        render();
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(text).then(function () {
+            state.clipboardStatus = "ready";
+            state.copyFallbackText = "";
+            showToast("已複製：" + label);
+          }).catch(function () {
+            state.clipboardStatus = "fallback";
+            state.copyFallbackText = text;
+            state.sheet = "sync";
+            showToast("已開啟手動複製視窗");
+          });
+        } else {
+          state.clipboardStatus = "fallback";
+          state.copyFallbackText = text;
+          state.sheet = "sync";
+          showToast("已開啟手動複製視窗");
+        }
+      }
+
+      function emitSync(summary, payloadObj) {
+        state.syncCmd = "@pacelab-sync " + summary + " :: " + JSON.stringify(payloadObj);
+      }
+
+      var SCENARIOS = [
+        { id: "normal_overtime", num: 1, title: "平日簽到＋加班彈性", desc: "晨起簽到、今日課表與加班改 20 分保鏈" },
+        { id: "plantar_amber", num: 2, title: "足底 2 分降階護腳", desc: "暫停今日跑步、改做 15 分無衝擊核心、不斷鏈" },
+        { id: "plantar_red", num: 3, title: "足底 4+ 停跑保護", desc: "連續 7 天恢復觀察期與冰敷休息提示" },
+        { id: "treadmill_inbox", num: 4, title: "跑步機匯入與心率覆核", desc: "忽略室內距離誤差、確認心率是否跟到步頻" },
+        { id: "weekend_riverside", num: 5, title: "週末河濱長跑與濕熱", desc: "11.8 km 多 18% 提醒、後半段心率穩定度與體感標籤" },
+        { id: "log_overview", num: 6, title: "跑量統計與訓練明細", desc: "近 7 天／30 天／90 天切換與 8 週變化圖" },
+        { id: "progress_learn", num: 7, title: "極簡進步與身體恢復", desc: "訓練進步／身體恢復雙分類、單一主圖與插槽指標" },
+        { id: "coach_loop", num: 8, title: "雙週 AI 教練與安全把關", desc: "整理摘要、預覽內容與攔截 +4 km 過度加量" }
+      ];
+
+      function applyScenario(id) {
+        state.scenario = id;
+        state.sheet = null;
+        state.copyFallbackText = "";
+        state.plantarSubOpen = false;
+        state.showSealedPace = false;
+        state.cadenceLockSim = false;
+        state.hrVerdict = null;
+        state.painWorsening = false;
+        state.painConfirmOpen = false;
+        state.talkBand = null;
+        state.legDone = null;
+        state.inboxArchived = false;
+        state.syncCmd = "";
+        state.overtimeMode = "full";
+        state.strengthCount = 1;
+        state.restStrengthAdded = false;
+        state.lastStrengthActId = null;
+        state.activities = RAW_STATE.activities_seed.slice();
+        state.addedMinutesWeek = 0;
+        state.addedOutdoorKmWeek = 0;
+        state.addedRunsWeek = 0;
+        state.addedStrengthWeek = 0;
+        state.coachExported = false;
+        state.coachApplied = false;
+        state.coachPreviewOpen = false;
+        state.coachInput = "";
+        state.coachParseResult = null;
+
+        if (id === "normal_overtime") { state.tab = "today"; state.isWeekend = false; state.plantar = 0; state.checkinSaved = false; state.weightConfirmed = null; state.inboxMode = "none"; }
+        else if (id === "plantar_amber") { state.tab = "today"; state.isWeekend = false; state.plantar = 2; state.checkinSaved = false; state.weightConfirmed = 72.3; state.inboxMode = "none"; emitSync("足底2分觸發護腳", { date: "2027-04-08", plantar_score: 2, fasting_weight_kg: 72.3 }); }
+        else if (id === "plantar_red") { state.tab = "today"; state.isWeekend = false; state.plantar = 4; state.plantarClearDays = 0; state.checkinSaved = false; state.weightConfirmed = 72.3; state.inboxMode = "none"; emitSync("足底4分停跑保護", { date: "2027-04-08", plantar_score: 4, pause_reason: "plantar_stop" }); }
+        else if (id === "treadmill_inbox") { state.tab = "today"; state.isWeekend = false; state.plantar = 0; state.checkinSaved = true; state.weightConfirmed = 72.3; state.inboxMode = "treadmill"; state.cadenceLockSim = true; }
+        else if (id === "weekend_riverside") { state.tab = "today"; state.isWeekend = true; state.plantar = 0; state.checkinSaved = true; state.weightConfirmed = 72.1; state.inboxMode = "outdoor"; }
+        else if (id === "log_overview") { state.tab = "log"; state.plantar = 0; state.isWeekend = false; state.logPeriod = "week"; state.logFilter = "all"; }
+        else if (id === "progress_learn") { state.tab = "progress"; state.plantar = 0; state.isWeekend = false; state.progressCat = "fitness"; state.activeMetricId = "ef"; state.selectedPointIdx = 11; }
+        else if (id === "coach_loop") { state.tab = "coach"; state.coachBadge = true; state.coachExported = true; state.plantar = 0; state.isWeekend = false; state.coachInput = MOCK_AI_REPLIES.spike; parseCoachInput(); }
+        render({ scrollTop: true });
+      }
+
+      var MOCK_AI_REPLIES = {
+        safe: "檢視完近兩週數據，你的後半段心率漂移降至 3.4% 很穩固，但前週曾有足底 2 分且 4/3 長跑達 11.8 km（比近月最長多 18%）。建議下週守住 11.0 km 鞏固，第 16 週減量週平日改跑 35 分。\n```json\n{\n  \"rationale\": \"本週長跑已達 11.8 km，建議先守量鞏固 2 週避免連續推進。\",\n  \"ops\": [\n    { \"week_id\": \"2027-W15\", \"field\": \"outdoor_target_km\", \"from\": 12.0, \"to\": 11.0, \"note\": \"守住安全線\" },\n    { \"week_id\": \"2027-W16\", \"field\": \"weekday_easy_min\", \"from\": 45, \"to\": 35, \"note\": \"第 4 週減量 -25%\" }\n  ]\n}\n```",
+        spike: "太棒了！你在濕熱天氣跑出 11.8K，體能狀態很好！我直接幫你把下週六推進到 16.0K，順便把週二跑步機拉到 60 分鐘。\n```json\n{\n  \"rationale\": \"趁感覺良好大幅拉高週末長跑距離\",\n  \"ops\": [\n    { \"week_id\": \"2027-W15\", \"field\": \"outdoor_target_km\", \"from\": 12.0, \"to\": 16.0, \"note\": \"一次增加 +4.0 km\" },\n    { \"week_id\": \"2027-W15\", \"field\": \"weekday_easy_min\", \"from\": 45, \"to\": 60, \"note\": \"延長有氧時間\" }\n  ]\n}\n```",
+        malformed: "我幫你擬了兩版方案，看你想選哪一個：\n```json\n{ \"ops\": [ { \"week_id\": \"2027-W15\", \"field\": \"outdoor_target_km\", \"to\": 11.0 } ] }\n```\n或者激進版：\n```json\n{ \"ops\": [ { \"week_id\": \"2027-W15\", \"field\": \"outdoor_target_km\", \"to\": 15.0 } ], }\n```"
+      };
+
+      function buildBiweeklyMarkdown() {
+        var gate = activeGateName();
+        var lines = [
+          "# PaceLab 雙週訓練摘要（2027-W13 ~ W14）", "",
+          "請以繁體中文回覆跑者，並根據下列客觀數據提供下兩週保守調整建議。", "",
+          "## 1. 重點提醒",
+          "- [正常] 7 日平均體重：72.2 kg（每週 −0.20 kg，上半年目標 69–71 kg）",
+          "- [留意] 4/3 " + gate + "長跑：11.8 km（比近 30 天最長 10.0 km 多 18%，未超過 +2.0 km 安全上限）",
+          "- [護腳] 3/31 晨起足底 2 分（已啟動護腳觀察，不斷鏈）", "",
+          "## 2. 平日室內跑步機（省略誤差大的距離與配速，只計時間與心率）",
+          "| 日期 | 時長 | 平均心率 | 心肺負荷 | 講話測試 | 護腿 10m |",
+          "| :--- | :--- | :--- | :--- | :--- | :--- |",
+          "| 3/30（二） | 45 分 | 139 bpm | 62 | 輕鬆整句 | 未記 |",
+          "| 4/1（四） | 20 分 | 132 bpm | 23 | 輕鬆整句 | 已做 |",
+          "| 4/6（二） | 44 分 | 138 bpm | 62 | 輕鬆整句 | 已做 |",
+          "| 4/7（三） | 44 分 | 141 bpm | 67 | 輕鬆整句 | 未記 |", "",
+          "## 3. 週末戶外固定路線（" + gate + "平路）",
+          "| 日期 | 距離 | 均速 | 平均心率 | 後段心率漂移 | 天氣 |",
+          "| :--- | :--- | :--- | :--- | :--- | :--- |",
+          "| 3/27（六） | 9.5 km | 6:28/K | 146 bpm | 5.4% | 29°C 濕度 74% |",
+          "| 4/3（六） | 11.8 km | 6:15/K | 146 bpm | 3.4% | 32°C 濕度 82% |", "",
+          "## 4. 維持率與隱私",
+          "- 習慣維持率：94% | 完整課表達標：79% | 護腿肌力：86%",
+          "- 7 日靜止心率：52 bpm | HRV：58 ms（個人正常帶內）",
+          "- 隱私：已自動移除 GPS 軌跡、活動 ID 與住家座標。"
+        ];
+        if (state.includeNotes && state.coachNote.trim()) {
+          lines.push("", "## 5. 跑者補充筆記（已自動遮罩個資）");
+          lines.push("- " + maskNotesPII(state.coachNote.trim()));
+        }
+        lines.push("", "## 輸出格式要求（給 AI）", "請先用繁體中文簡短說明理由，最後只附上「唯一一個」```json 區塊，欄位為 rationale (string) 與 ops (陣列：{week_id, field, from, to, note})。", "允許欄位：outdoor_target_km (1..30), weekday_easy_min (10..240), is_deload (bool)。若不需調整請填 ops:[]。");
+        return lines.join("\n");
+      }
+
+      function parseCoachInput() {
+        state.coachApplied = false;
+        var raw = state.coachInput || "";
+        var matches = [], re = /```json\s*([\s\S]*?)```/gi, m;
+        while ((m = re.exec(raw)) !== null) matches.push(m[1]);
+        if (matches.length === 0) { state.coachParseResult = { ok: false, error: "這段回覆裡沒有可自動匯入的課表格式，點下方按鈕複製提醒詞，貼給 AI 請它重新整理即可。" }; return; }
+        if (matches.length >= 2) { state.coachParseResult = { ok: false, error: "AI 一次給了 " + matches.length + " 份課表建議，為避免誤讀已暫停匯入，請 AI 只整理成唯一一份。" }; return; }
+        var body = matches[0].trim();
+        if (/,\s*([}\]])/.test(body)) body = body.replace(/,\s*([}\]])/g, "$1");
+        var parsed;
+        try { parsed = safeJsonParse(body); }
+        catch (err) { state.coachParseResult = { ok: false, error: "課表格式有小缺漏，無法讀取，請點下方複製提醒詞請 AI 重整。" }; return; }
+        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.ops)) { state.coachParseResult = { ok: false, error: "缺少課表調整清單，請點下方提醒 AI 重新整理。" }; return; }
+        var allowedFields = { outdoor_target_km: [1, 30], weekday_easy_min: [10, 240], is_deload: null };
+        var l30 = RAW_STATE.l30_km, items = [], errors = [];
+        parsed.ops.forEach(function (op, idx) {
+          if (!op || typeof op !== "object" || !/^2027-W(1[5-9]|[2-4][0-9]|5[0-2])$/.test(String(op.week_id || ""))) { errors.push("第 " + (idx + 1) + " 項週次不是未來課表"); return; }
+          if (!(op.field in allowedFields)) { errors.push("不支援修改欄位：" + String(op.field)); return; }
+          var bounds = allowedFields[op.field];
+          if (bounds) {
+            var num = Number(op.to);
+            if (!isFinite(num) || num < bounds[0] || num > bounds[1]) { errors.push("數值超出安全範圍 " + bounds[0] + "–" + bounds[1]); return; }
+          }
+          var severity = "green", reason = "符合安全上限", safeCap = null;
+          if (op.field === "outdoor_target_km") {
+            var toKm = Number(op.to);
+            if (toKm > l30 + 2.0) { severity = "red"; safeCap = l30 + 2.0; reason = "超過安全上限：比近 30 天最長距離 (" + l30.toFixed(1) + " km) 多超過 2 km"; }
+            else if (toKm > l30 * 1.10) { severity = "yellow"; safeCap = Math.round(l30 * 1.10 * 10) / 10; reason = "比近 30 天最長距離多超過 10%（建議守在 " + safeCap.toFixed(1) + " km 以內）"; }
+          }
+          items.push({ idx: idx, week_id: String(op.week_id), field: String(op.field), from: op.from, to: op.to, note: String(op.note || ""), severity: severity, reason: reason, safeCap: safeCap });
+        });
+        if (errors.length > 0) { state.coachParseResult = { ok: false, error: errors.join("；") }; return; }
+        state.diffChecks = {};
+        state.diffSafeOverrides = {};
+        items.forEach(function (it) { state.diffChecks[it.idx] = it.severity !== "red"; });
+        state.coachParseResult = { ok: true, rationale: String(parsed.rationale || ""), items: items, hash: computeShortHash(JSON.stringify(items)) };
+      }
+
+      function logStrengthQuick(title, mins, note) {
+        var t = title || "10 分鐘護腿肌力";
+        var m = mins || 10;
+        var n = note || "小腿離心／臀中肌／足底控制（休息日也可單獨記錄）";
+        var newId = "act-str-" + Date.now();
+        state.strengthCount = Math.min(2, state.strengthCount + 1);
+        state.restStrengthAdded = true;
+        state.lastStrengthActId = newId;
+        state.addedStrengthWeek += 1;
+        state.activities.unshift({ id: newId, date: "4/8（四）· 剛記錄", track: "strength", title: t, duration_min: m, distance_km: null, note: n });
+        emitSync("記錄" + t, { date: "2027-04-08", standalone_leg_strength: true, duration_min: m, title: t, entry_id: newId });
+        showToast("已記錄 " + m + " 分鐘" + (m === 15 ? "無衝擊核心" : "護腿肌力"));
+      }
+
+      function deleteActivityById(targetId) {
+        var idx = -1;
+        for (var i = 0; i < state.activities.length; i++) { if (state.activities[i].id === targetId) { idx = i; break; } }
+        if (idx < 0) return;
+        var removed = state.activities.splice(idx, 1)[0];
+        if (removed.track === "strength") {
+          state.strengthCount = Math.max(0, state.strengthCount - 1);
+          state.addedStrengthWeek = Math.max(0, state.addedStrengthWeek - 1);
+          if (state.lastStrengthActId === targetId) { state.lastStrengthActId = null; state.restStrengthAdded = false; }
+        } else {
+          state.addedMinutesWeek = Math.max(0, state.addedMinutesWeek - (removed.duration_min || 0));
+          state.addedRunsWeek = Math.max(0, state.addedRunsWeek - 1);
+          if (removed.track === "outdoor" && removed.distance_km) state.addedOutdoorKmWeek = Math.max(0, Math.round((state.addedOutdoorKmWeek - removed.distance_km) * 10) / 10);
+        }
+        emitSync("刪除紀錄 " + removed.title, { op: "delete", target_id: targetId });
+        state.sheet = null;
+        showToast("已刪除「" + removed.title + "」（可貼回對話同步存檔）");
+      }
+
+      function undoLastStrength() {
+        if (!state.lastStrengthActId) return;
+        deleteActivityById(state.lastStrengthActId);
+      }
+
+      // ===== Navigation Chrome =====
+      var NAV_TABS = [
+        { id: "today", label: "Today", ic: "flame" },
+        { id: "log", label: "Log", ic: "list" },
+        { id: "progress", label: "Progress", ic: "trend" },
+        { id: "coach", label: "Coach", ic: "coach", hasBadge: true }
+      ];
+
+      function renderSidebar() {
+        var curSc = SCENARIOS.filter(function (s) { return s.id === state.scenario; })[0] || SCENARIOS[0];
+        return el("aside", { class: "ap-sidebar", "aria-label": "Sidebar Navigation" }, [
+          el("div", { class: "ap-sb-brand" }, [
+            el("div", { class: "ap-sb-title", text: RAW_STATE.brand }),
+            el("div", { class: "ap-sb-sub tabular", text: "2027 Taipei HM" })
+          ]),
+          el("nav", { class: "ap-sb-nav", "aria-label": "Primary" }, NAV_TABS.map(function (t) {
+            return el("button", {
+              type: "button", class: "ap-sb-item",
+              "aria-selected": state.tab === t.id ? "true" : "false",
+              onClick: function () { state.tab = t.id; render({ scrollTop: true }); }
+            }, [
+              icon(t.ic, 19),
+              el("span", { text: t.label }),
+              (t.hasBadge && state.coachBadge) ? el("span", { class: "ap-sb-dot", "aria-label": "待回顧" }) : null
+            ]);
+          })),
+          el("div", { class: "ap-sb-foot" }, [
+            el("button", {
+              type: "button", class: "ap-sb-item tabular",
+              "aria-label": "切換體驗情境",
+              onClick: function () { state.sheet = "demo"; render(); }
+            }, [icon("sliders", 18), el("span", { text: "體驗 " + curSc.num + "/8" })])
+          ])
+        ]);
+      }
+
+      function renderMobileTopbar() {
+        var curSc = SCENARIOS.filter(function (s) { return s.id === state.scenario; })[0] || SCENARIOS[0];
+        return el("header", { class: "ap-topbar ap-glass" }, [
+          el("span", { class: "ap-topbar-brand", text: RAW_STATE.brand }),
+          el("button", {
+            type: "button", class: "ap-demo-pill tabular",
+            "aria-label": "切換體驗情境",
+            onClick: function () { state.sheet = "demo"; render(); }
+          }, [icon("sliders", 15), el("span", { text: "體驗 " + curSc.num + "/8" })])
+        ]);
+      }
+
+      function renderMobileTabbar() {
+        return el("div", null, [
+          el("div", { class: "ap-edge-fade", "aria-hidden": "true" }),
+          el("nav", { class: "ap-tabbar ap-glass", "aria-label": "Tab Bar" }, NAV_TABS.map(function (t) {
+            return el("button", {
+              type: "button", class: "ap-tab-btn",
+              "aria-selected": state.tab === t.id ? "true" : "false",
+              onClick: function () { state.tab = t.id; render({ scrollTop: true }); }
+            }, [
+              icon(t.ic, 21),
+              el("span", { text: t.label }),
+              (t.hasBadge && state.coachBadge) ? el("span", { class: "ap-badge-dot", "aria-label": "待回顧" }) : null
+            ]);
+          }))
+        ]);
+      }
+
+      // ===== TAB 1: TODAY =====
+      function renderMorningSection() {
+        if (state.checkinSaved) {
+          var pLabel = IS_GENERAL_WATCH
+            ? (state.plantar <= 1 ? state.plantar + " 輕鬆" : state.plantar < SYMPTOM_WATCH.yellow_threshold ? state.plantar + " 微痠" : state.plantar < SYMPTOM_WATCH.red_threshold ? state.plantar + " 疲勞" : state.plantar + " 尖銳／重疲勞")
+            : (state.plantar === 0 ? "0 無感" : state.plantar === 1 ? "1 微緊" : state.plantar <= 3 ? state.plantar + " 明確痛" : state.plantar + " 劇痛");
+          var dCls = state.plantar >= SYMPTOM_WATCH.red_threshold ? "ap-pdot-error" : state.plantar >= SYMPTOM_WATCH.yellow_threshold ? "ap-pdot-warning" : "ap-pdot-success";
+          var wLabel = state.weightConfirmed === "skipped" ? "今天沒量" : (state.weightConfirmed !== null ? state.weightConfirmed.toFixed(1) + " kg" : "待確認");
+          var symPrefix = IS_GENERAL_WATCH ? "下肢 " : "足底 ";
+          return sectionBlock("晨起簽到", null, el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-row" }, [
+              el("div", { class: "ap-row-lead" }, [
+                el("span", { class: "ap-pdot " + dCls }),
+                el("span", { class: "ap-row-title tabular ap-ellipsis", text: "已完成簽到 · " + symPrefix + pLabel + " · 體重 " + wLabel })
+              ]),
+              el("button", { type: "button", class: "ap-btn-plain", onClick: function () { state.checkinSaved = false; render(); } }, "修改")
+            ])
+          ]));
+        }
+
+        var opts = IS_GENERAL_WATCH ? [
+          { num: "0–1", sub: "輕鬆", val: 0, match: state.plantar <= 1, dot: "ap-pdot-success", active: "ap-p-active-success" },
+          { num: "2–3", sub: "微痠", val: 2, match: state.plantar === 2 || state.plantar === 3, dot: "ap-pdot-chart2", active: "ap-p-active-chart2" },
+          { num: "4–5", sub: "明顯疲勞", val: 4, match: state.plantar === 4 || state.plantar === 5, dot: "ap-pdot-warning", active: "ap-p-active-warning" },
+          { num: "6+", sub: "尖銳痛／重疲勞", val: 6, match: state.plantar >= 6, dot: "ap-pdot-error", active: "ap-p-active-error" }
+        ] : [
+          { num: "0", sub: "無感", val: 0, match: state.plantar === 0, dot: "ap-pdot-success", active: "ap-p-active-success" },
+          { num: "1", sub: "微緊", val: 1, match: state.plantar === 1, dot: "ap-pdot-chart2", active: "ap-p-active-chart2" },
+          { num: "2–3", sub: "明確痛", val: 2, match: state.plantar === 2 || state.plantar === 3, dot: "ap-pdot-warning", active: "ap-p-active-warning" },
+          { num: "4+", sub: "刺痛／跛行", val: 4, match: state.plantar >= 4, dot: "ap-pdot-error", active: "ap-p-active-error" }
+        ];
+
+        var group = el("div", { class: "ap-group" }, [
+          el("div", { class: "ap-pad" }, [
+            el("div", { class: "ap-row-sub", style: "margin-bottom:10px;", text: IS_GENERAL_WATCH ? ("點選" + SYMPTOM_WATCH.label + "程度，搭配 RHR／HRV 判斷恢復（按「完成簽到」才會儲存）") : "點選起床第一步的腳跟／足底感受（按「完成簽到」才會儲存）" }),
+            el("div", { class: "ap-plantar-grid" }, opts.map(function (o) {
+              return el("button", {
+                type: "button",
+                class: "ap-plantar-btn" + (o.match ? " " + o.active : ""),
+                "aria-pressed": o.match ? "true" : "false",
+                onClick: function () {
+                  state.plantar = o.val;
+                  state.plantarSubOpen = o.val >= 2;
+                  if (o.val >= 2) state.overtimeMode = "full";
+                  render();
+                }
+              }, [
+                el("span", { class: "ap-pdot " + o.dot }),
+                el("span", { style: "display:flex;flex-direction:column;line-height:1.2;" }, [
+                  el("span", { class: "tabular", style: "font-size:15px;font-weight:700;color:var(--foreground);", text: o.num }),
+                  el("span", { style: "font-size:12px;color:var(--muted-foreground);", text: o.sub })
+                ])
+              ]);
+            })),
+            (state.plantarSubOpen && state.plantar >= 2) ? el("div", { class: "ap-chip-row ap-mt-12" }, (state.plantar <= 3 ? [2, 3] : [4, 5, 6, 7]).map(function (n) {
+              return el("button", {
+                type: "button", class: "ap-chip tabular", "aria-pressed": state.plantar === n ? "true" : "false",
+                onClick: function () { state.plantar = n; render(); }
+              }, n === 7 ? "7+" : String(n));
+            })) : null
+          ]),
+          el("div", { class: "ap-pad ap-hairline" }, [
+            el("div", { style: "display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;" }, [
+              el("span", { class: "ap-row-title-bold", style: "font-size:14px;", text: "空腹體重" }),
+              el("span", { class: "ap-row-sub tabular", text: "昨日 72.3 kg · 調整後按確認" })
+            ]),
+            el("div", { class: "ap-stepper" }, [
+              el("button", { type: "button", class: "ap-step-btn tabular", "aria-label": "減少 0.1 公斤", onClick: function () { state.weightInput = Math.round((state.weightInput - 0.1) * 10) / 10; render(); } }, "−0.1"),
+              el("div", { class: "ap-step-val tabular", text: state.weightInput.toFixed(1) + " kg" }),
+              el("button", { type: "button", class: "ap-step-btn tabular", "aria-label": "增加 0.1 公斤", onClick: function () { state.weightInput = Math.round((state.weightInput + 0.1) * 10) / 10; render(); } }, "+0.1")
+            ]),
+            el("div", { class: "ap-btn-row-asym ap-mt-12" }, [
+              el("button", {
+                type: "button", class: "ap-btn ap-btn-prominent",
+                onClick: function () {
+                  state.weightConfirmed = state.weightInput;
+                  state.checkinSaved = true;
+                  emitSync("晨起簽到 足底" + state.plantar + " 體重" + state.weightInput.toFixed(1), { date: "2027-04-08", plantar_score: state.plantar, fasting_weight_kg: state.weightInput });
+                  showToast("已完成今日晨起簽到");
+                }
+              }, "完成簽到"),
+              el("button", {
+                type: "button", class: "ap-btn ap-btn-neutral",
+                onClick: function () {
+                  state.weightConfirmed = "skipped";
+                  state.checkinSaved = true;
+                  emitSync("晨起簽到 足底" + state.plantar + " 未量", { date: "2027-04-08", plantar_score: state.plantar, fasting_weight_kg: null });
+                  showToast("已記今天沒量（不影響 7 日均線）");
+                }
+              }, "今天沒量")
+            ])
+          ])
+        ]);
+
+        return sectionBlock("晨起簽到", infoAction(IS_GENERAL_WATCH ? "general_recovery" : "plantar_p0"), group);
+      }
+
+      function renderHeroSection() {
+        var hasInbox = state.inboxMode !== "none" && !state.inboxArchived;
+        var runsDone = 2 + state.addedRunsWeek;
+        var primaryAllowed = state.checkinSaved && !hasInbox && !state.inboxArchived;
+        var gateName = activeGateName();
+
+        if (state.plantar >= 4) {
+          var segs = [];
+          for (var i = 0; i < 7; i++) segs.push(el("div", { class: "ap-cooldown-seg" + (i < state.plantarClearDays ? " ap-cooldown-seg-done" : "") }));
+          return sectionBlock("今日課表", infoAction("plantar_p0"), el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-pad-lg" }, [
+              el("div", { class: "ap-hero-meta t-error" }, [icon("alert", 16), el("span", { text: "停跑保護 · 足底 " + state.plantar + " 分" })]),
+              el("div", { class: "ap-hero-num", text: "禁止跑步" }),
+              el("div", { class: "ap-strike ap-mt-8", text: "原課表：室內跑步機 45 分鐘 · 135–145 bpm" }),
+              el("div", { class: "ap-notice ap-notice-error ap-mt-12" }, [
+                icon("alert", 16),
+                el("span", { text: "已暫停 20 分保鏈跑與週末加量。建議先冰敷伸展與就醫評估；休跑期間仍維持連續習慣不斷鏈。" })
+              ]),
+              el("div", { class: "ap-mt-14" }, [
+                el("div", { class: "ap-adh-top tabular" }, [
+                  el("span", { class: "t-muted", text: "7 天恢復觀察期（連續 7 天 ≤ 1 分即可復跑）" }),
+                  el("span", { class: "t-error", style: "font-weight:650;", text: state.plantarClearDays + " / 7 天" })
+                ]),
+                el("div", { class: "ap-cooldown-bar" }, segs)
+              ]),
+              el("button", {
+                type: "button", class: "ap-btn ap-btn-prominent ap-btn-full ap-mt-14",
+                onClick: function () { emitSync("停跑護腳", { date: "2027-04-08", pause_reason: "plantar_stop", medical_protected: true }); showToast("已記今日停跑護腳（不斷鏈）"); }
+              }, "標記今日停跑與冰敷")
+            ])
+          ]));
+        }
+
+        if (state.plantar >= 2) {
+          return sectionBlock("今日課表", infoAction("plantar_p0"), el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-pad-lg" }, [
+              el("div", { class: "ap-hero-meta t-warning" }, [icon("shield", 16), el("span", { text: "護腳提醒 · 足底 " + state.plantar + " 分" })]),
+              el("div", { class: "ap-hero-num", text: "暫停跑步" }),
+              el("div", { class: "ap-strike ap-mt-8", text: "原課表：室內跑步機 45 分鐘 · 135–145 bpm" }),
+              el("div", { class: "ap-notice ap-mt-12" }, [
+                icon("shield", 16),
+                el("span", { text: "今天先暫停跑步（含 20 分保鏈跑），週末長跑維持在近 30 天最長距離 10.0 km 以內。" })
+              ])
+            ]),
+            el("div", { class: "ap-pad ap-hairline" }, [
+              el("div", { class: "ap-btn-row-2" }, [
+                el("button", {
+                  type: "button", class: "ap-btn ap-btn-prominent",
+                  onClick: function () { emitSync("今日休跑護腳", { date: "2027-04-08", pause_reason: "plantar_stop", medical_protected: true }); showToast("已記今日休跑護腳（不斷鏈）"); }
+                }, "今日休跑護腳（不斷鏈）"),
+                el("button", {
+                  type: "button", class: "ap-btn ap-btn-tinted",
+                  onClick: function () { if (!state.restStrengthAdded) logStrengthQuick("無衝擊核心與足底伸展", 15, "足底護腳替代課表 · 筋膜球放鬆與核心穩定"); else showToast("今日 15 分無衝擊核心已記錄"); }
+                }, "15 分無衝擊核心")
+              ])
+            ])
+          ]));
+        }
+
+        var metaIcon, metaText, metaCls, numText, unitText, specs, footButtons;
+        if (state.isWeekend) {
+          metaIcon = "route"; metaText = "週末長跑 · " + gateName; metaCls = "t-muted";
+          numText = "10.5–11.0"; unitText = "km";
+          specs = [
+            { k: "路線", v: gateName + "固定平路（完整採計 GPS 與均速）" },
+            { k: "上限", v: "建議 ≤ 11.0 km · 安全硬上限 ≤ 12.0 km" },
+            { k: "天氣", v: "32°C · 濕度 82%（高溫悶熱），守心率不硬撐配速" }
+          ];
+          footButtons = state.inboxArchived
+            ? el("div", { class: "ap-notice ap-notice-success", style: "justify-content:space-between;align-items:center;" }, [
+                el("span", { class: "t-success", style: "font-weight:600;", text: "已完成儲存並加入 Log" }),
+                el("button", { type: "button", class: "ap-btn-plain", onClick: function () { state.tab = "log"; render({ scrollTop: true }); } }, "查看 Log")
+              ])
+            : hasInbox ? null : el("button", {
+                type: "button", class: "ap-btn ap-btn-full " + (primaryAllowed ? "ap-btn-prominent" : "ap-btn-tinted"),
+                onClick: function () { state.inboxMode = "outdoor"; state.inboxArchived = false; showToast("已匯入 Garmin 河濱紀錄，請在下方補填體感"); }
+              }, "跑完了，匯入河濱紀錄");
+        } else {
+          var mode = state.overtimeMode;
+          metaIcon = "flame";
+          metaCls = mode === "rebalance" ? "t-warning" : "t-muted";
+          metaText = mode === "floor_20m" ? "已改為 20 分保鏈慢跑" : mode === "rebalance" ? "本週重平衡 · 不補課" : "今日課表 · 室內跑步機";
+
+          if (mode === "floor_20m") {
+            numText = "20"; unitText = "分鐘慢跑";
+            specs = [
+              { k: "手錶", v: "選「室內跑步機」，只看時間與心率" },
+              { k: "強度", v: "超慢跑 20 分鐘維持習慣，不算缺課" },
+              { k: "收尾", v: "跑完匯入紀錄，補勾體感即可" }
+            ];
+          } else if (mode === "rebalance") {
+            numText = "≤ 10.0"; unitText = "km 週末上限";
+            specs = [
+              { k: "原則", v: "本週缺課 ≥ 2 堂，不把里程疊到週末硬補" },
+              { k: "護欄", v: "週六" + gateName + "長跑上限自動鎖在 10.0 km" },
+              { k: "重啟", v: "下週一照正常 4 跑節奏重新開始" }
+            ];
+          } else {
+            numText = "45"; unitText = "分鐘";
+            specs = [
+              { k: "手錶", v: "選「室內跑步機」，忽略距離與配速" },
+              { k: "強度", v: "135–145 bpm（可輕鬆講整句），跑滿 45 分鐘" },
+              { k: "收尾", v: "跑後 10 分鐘護腿肌力，回家補勾體感" }
+            ];
+          }
+
+          if (state.inboxArchived) {
+            footButtons = el("div", { class: "ap-notice ap-notice-success", style: "justify-content:space-between;align-items:center;" }, [
+              el("span", { class: "t-success", style: "font-weight:600;", text: "已完成儲存並加入 Log" }),
+              el("button", { type: "button", class: "ap-btn-plain", onClick: function () { state.tab = "log"; render({ scrollTop: true }); } }, "查看 Log")
+            ]);
+          } else if (mode === "rebalance") {
+            footButtons = el("div", { class: "ap-btn-row-2" }, [
+              el("button", { type: "button", class: "ap-btn ap-btn-tinted", onClick: function () { state.overtimeMode = "full"; emitSync("恢復原課表", { date: "2027-04-08", plan_mode: "full" }); showToast("已恢復 45 分鐘原課表"); } }, "恢復原課表"),
+              el("button", { type: "button", class: "ap-btn ap-btn-neutral", onClick: function () { state.sheet = "flex"; render(); } }, "切換方案…")
+            ]);
+          } else if (hasInbox) {
+            footButtons = el("button", { type: "button", class: "ap-btn ap-btn-neutral ap-btn-full", onClick: function () { state.sheet = "flex"; render(); } }, "今天加班調整…");
+          } else {
+            footButtons = el("div", { class: "ap-btn-row-asym" }, [
+              el("button", {
+                type: "button",
+                class: "ap-btn " + (primaryAllowed ? "ap-btn-prominent" : "ap-btn-tinted"),
+                onClick: function () { state.inboxMode = "treadmill"; state.inboxArchived = false; showToast("已匯入 Garmin 跑步紀錄，請在下方補填體感"); }
+              }, "跑完了，匯入 Garmin 紀錄"),
+              el("button", { type: "button", class: "ap-btn ap-btn-neutral", onClick: function () { state.sheet = "flex"; render(); } }, "加班調整")
+            ]);
+          }
+        }
+
+        var nodes = [
+          el("div", { class: "ap-pad-lg" }, [
+            el("div", { class: "ap-hero-top" }, [
+              el("div", { style: "min-width:0;" }, [
+                el("div", { class: "ap-hero-meta " + metaCls }, [icon(metaIcon, 15), el("span", { text: metaText })]),
+                el("div", { class: "ap-hero-metric tabular" }, [
+                  el("span", { class: "ap-hero-num", text: numText }),
+                  el("span", { class: "ap-hero-unit", text: unitText })
+                ])
+              ]),
+              weeklyRing(Math.min(4, runsDone), 4, state.strengthCount, 2)
+            ])
+          ])
+        ];
+        specs.forEach(function (sp) {
+          nodes.push(el("div", { class: "ap-spec-row ap-hairline" }, [
+            el("span", { class: "ap-spec-k", text: sp.k }),
+            el("span", { text: sp.v })
+          ]));
+        });
+        if (footButtons) {
+          nodes.push(el("div", { class: "ap-pad ap-hairline" }, footButtons));
+        }
+
+        return sectionBlock("今日課表", infoAction(state.isWeekend ? "l30_lock" : "no_makeup"), el("div", { class: "ap-group" }, nodes));
+      }
+
+      function renderInboxSection() {
+        if (state.inboxMode === "none") return null;
+        if (state.inboxArchived) {
+          return sectionBlock("剛同步的跑步", null, el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-row" }, [
+              el("div", { class: "ap-row-lead" }, [
+                el("span", { class: "ap-pdot ap-pdot-success" }),
+                el("span", { class: "ap-row-title", text: "今日紀錄已全部存好" })
+              ]),
+              el("button", { type: "button", class: "ap-btn-plain", onClick: function () { state.inboxArchived = false; render(); } }, "檢視")
+            ])
+          ]));
+        }
+
+        var isTM = state.inboxMode === "treadmill";
+        var item = isTM ? RAW_STATE.inbox_treadmill : RAW_STATE.inbox_outdoor;
+        var gateName = activeGateName();
+        var rows = [];
+
+        if (isTM) {
+          rows.push(el("div", { class: "ap-row" }, [
+            el("div", { class: "ap-row-text" }, [
+              el("div", { class: "ap-row-title ap-row-title-bold", text: item.title }),
+              el("div", { class: "ap-row-sub tabular", text: item.when + " · 心肺負荷 " + Math.round(state.overtimeMode === "floor_20m" ? 24.5 : item.btrimp_eq) })
+            ]),
+            el("div", { class: "ap-row-trail tabular" }, [
+              el("span", { class: "ap-row-val", text: (state.overtimeMode === "floor_20m" ? 20 : item.duration_min) + " 分 · " + item.avg_hr + " bpm" })
+            ])
+          ]));
+          rows.push(el("button", {
+            type: "button", class: "ap-row ap-hairline",
+            onClick: function () { state.showSealedPace = !state.showSealedPace; render(); }
+          }, [
+            el("div", { class: "ap-row-lead" }, [
+              icon("lock", 16),
+              el("span", { class: "ap-row-sub", text: "跑步機測距誤差大，預設只計時間與心率" })
+            ]),
+            el("span", { class: "t-primary", style: "font-size:13px;font-weight:600;white-space:nowrap;", text: state.showSealedPace ? "收合" : "看手錶估值" })
+          ]));
+          if (state.showSealedPace) {
+            rows.push(el("div", { class: "ap-row ap-hairline" }, [
+              el("span", { class: "ap-strike tabular", text: "手錶估算：" + item.suppressed_distance_km + " km · " + item.suppressed_pace + "（不計入統計）" })
+            ]));
+          }
+          if (state.cadenceLockSim) {
+            rows.push(el("div", { class: "ap-pad ap-hairline" }, [
+              el("div", { class: "ap-notice", style: "flex-direction:column;" }, [
+                el("span", { class: "t-warning", style: "font-weight:600;", text: "偵測到腕式心率疑似跟著步頻跳 (174 spm)，當時真的有喘嗎？" }),
+                el("div", { class: "ap-btn-row-2", style: "width:100%;" }, [
+                  el("button", { type: "button", class: "ap-btn ap-btn-neutral", onClick: function () { state.hrVerdict = "looks_locked"; showToast("已改用你的講話體感估算負荷"); } }, "其實很輕鬆"),
+                  el("button", { type: "button", class: "ap-btn ap-btn-neutral", onClick: function () { state.hrVerdict = "felt_hard"; showToast("已保留手錶心率紀錄"); } }, "真的有喘")
+                ])
+              ])
+            ]));
+          }
+        } else {
+          var pct = Math.round((item.distance_km / item.l30_km - 1) * 100);
+          rows.push(el("div", { class: "ap-kpi-grid tabular" }, [
+            { k: "GPS 距離", v: item.distance_km + " km", s: "比近月多 " + pct + "%" },
+            { k: "均速", v: item.pace, s: gateName },
+            { k: "平均心率", v: item.avg_hr + " bpm", s: "全程穩態" },
+            { k: "後半段漂移", v: item.pa_hr + "%", s: "< 5% 很穩" }
+          ].map(function (m) {
+            return el("div", { class: "ap-kpi-cell" }, [
+              el("div", { class: "ap-kpi-label", text: m.k }),
+              el("div", { class: "ap-kpi-val", text: m.v }),
+              el("div", { class: "ap-kpi-sub", text: m.s })
+            ]);
+          })));
+          rows.push(el("div", { class: "ap-pad ap-hairline" }, [
+            el("div", { class: "ap-notice", style: "justify-content:space-between;align-items:center;" }, [
+              el("span", { class: "tabular", text: "比近 30 天最長距離多 18%（建議下週守量，避免拉傷）" }),
+              el("button", { type: "button", class: "ap-btn-plain", style: "flex-shrink:0;", onClick: function () { state.tab = "progress"; state.progressCat = "fitness"; state.activeMetricId = "ef"; state.selectedPointIdx = 11; render({ scrollTop: true }); } }, "看圖")
+            ]),
+            el("div", { class: "ap-row-sub ap-mt-12 tabular", style: "margin-bottom:8px;", text: "天氣體感：" + item.temp_c + "°C · 濕度 " + item.rh_pct + "%（高溫悶熱）" }),
+            el("div", { class: "ap-chip-row" }, ["台北濕熱", "河濱逆風", "涼爽基準"].map(function (tag) {
+              var active = state.weatherTags.indexOf(tag) !== -1;
+              return el("button", {
+                type: "button", class: "ap-chip", "aria-pressed": active ? "true" : "false",
+                onClick: function () {
+                  var idx = state.weatherTags.indexOf(tag);
+                  if (idx === -1) state.weatherTags.push(tag); else state.weatherTags.splice(idx, 1);
+                  render();
+                }
+              }, tag);
+            }))
+          ]));
+        }
+
+        // 2-Tap Enrich Section
+        rows.push(el("div", { class: "ap-pad ap-hairline", style: "display:flex;flex-direction:column;gap:14px;" }, [
+          el("div", null, [
+            el("div", { class: "ap-row-sub", style: "font-weight:600;color:var(--foreground);margin-bottom:6px;", text: "1 · 講話測試體感" }),
+            segmented("ap-seg-3", [
+              { label: "輕鬆整句", active: state.talkBand === "full_sentence", onClick: function () { state.talkBand = "full_sentence"; render(); } },
+              { label: "微喘短句", active: state.talkBand === "short_phrases", onClick: function () { state.talkBand = "short_phrases"; render(); } },
+              { label: "喘到難講", active: state.talkBand === "labored", onClick: function () { state.talkBand = "labored"; render(); } }
+            ])
+          ]),
+          el("div", null, [
+            el("div", { class: "ap-row-sub", style: "font-weight:600;color:var(--foreground);margin-bottom:6px;", text: "2 · 跑後 10 分鐘護腿" }),
+            segmented("ap-seg-2", [
+              { label: "已完成 +1", active: state.legDone === true, onClick: function () { state.legDone = true; render(); } },
+              { label: "今天沒做", active: state.legDone === false, onClick: function () { state.legDone = false; render(); } }
+            ])
+          ]),
+          el("button", {
+            type: "button", class: "ap-btn ap-btn-prominent ap-btn-full",
+            onClick: function () {
+              if (!state.talkBand) { showToast("請先點選「講話測試體感」"); return; }
+              var dur = (isTM && state.overtimeMode === "floor_20m") ? 20 : (isTM ? item.duration_min : 74);
+              var talkText = state.talkBand === "full_sentence" ? "輕鬆整句" : state.talkBand === "short_phrases" ? "微喘短句" : "喘到難講";
+              var newId = "archived-" + item.id;
+              if (!state.activities.some(function (a) { return a.id === newId; })) {
+                state.activities.unshift({
+                  id: newId, date: item.when + " · 剛儲存", track: isTM ? "treadmill" : "outdoor",
+                  title: isTM ? (state.overtimeMode === "floor_20m" ? "20 分鐘保鏈慢跑" : item.title) : gateName + "長跑",
+                  duration_min: dur, distance_km: isTM ? null : item.distance_km,
+                  suppressed_km: isTM ? item.suppressed_distance_km : null, suppressed_pace: isTM ? item.suppressed_pace : null,
+                  pace: isTM ? null : item.pace, avg_hr: item.avg_hr, pa_hr: isTM ? null : item.pa_hr,
+                  btrimp_eq: isTM && state.overtimeMode === "floor_20m" ? 24.5 : item.btrimp_eq,
+                  talk_test: talkText, leg_strength: state.legDone === true,
+                  note: isTM ? "室內計時 · 略過誤差較大的手錶跑步機距離與配速" : (state.weatherTags.join(" / ") || gateName) + " · 比近 30 天最長距離多 18%"
+                });
+                state.addedMinutesWeek += dur; state.addedRunsWeek += 1;
+                if (!isTM) state.addedOutdoorKmWeek += item.distance_km;
+              }
+              if (state.legDone === true) { state.strengthCount = Math.min(2, state.strengthCount + 1); state.addedStrengthWeek += 1; }
+              state.inboxArchived = true;
+              emitSync("儲存" + (isTM ? "室內跑" : "河濱長跑"), { activity_id: item.id, talk_test_band: state.talkBand, leg_strength_10m: state.legDone, pain_trend: state.painWorsening ? "worsening_mid_run" : "none", hr_user_verdict: state.hrVerdict });
+              showToast("已儲存紀錄並加入 Log");
+            }
+          }, "儲存紀錄"),
+          state.painConfirmOpen
+            ? el("div", { class: "ap-notice ap-notice-error", style: "flex-direction:column;" }, [
+                el("span", { class: "t-error", style: "font-weight:600;", text: "確定要回報跑中足底變痛？系統會立刻啟動停跑保護。" }),
+                el("div", { class: "ap-btn-row-2", style: "width:100%;" }, [
+                  el("button", { type: "button", class: "ap-btn ap-btn-neutral", onClick: function () { state.painConfirmOpen = false; state.painWorsening = true; state.plantar = Math.max(state.plantar, 4); showToast("已啟動停跑保護，請先休息與評估"); } }, "確認啟動停跑保護"),
+                  el("button", { type: "button", class: "ap-btn ap-btn-neutral", onClick: function () { state.painConfirmOpen = false; render(); } }, "取消")
+                ])
+              ])
+            : el("button", {
+                type: "button", class: "ap-btn ap-btn-plain ap-btn-full " + (state.painWorsening ? "ap-btn-plain-danger" : "ap-btn-plain-muted"),
+                onClick: function () {
+                  if (state.painWorsening) { state.painWorsening = false; render(); }
+                  else { state.painConfirmOpen = true; render(); }
+                }
+              }, state.painWorsening ? "取消跑中變痛標記" : "回報跑中足底變痛（將啟動停跑保護）")
+        ]));
+
+        return sectionBlock("剛同步的跑步 · 補填體感", null, el("div", { class: "ap-group" }, rows));
+      }
+
+      function renderWeeklySection() {
+        var thuState = state.plantar >= 4 ? "err" : state.plantar >= 2 ? "warn" : state.inboxArchived ? "done" : "today";
+        var thuLabel = state.plantar >= 2 ? "護腳" : state.inboxArchived ? "已完" : state.overtimeMode === "floor_20m" ? "保鏈" : "今日";
+        var gateName = activeGateName();
+        var days = [
+          { d: "一", s: "護腿", kind: "done" },
+          { d: "二", s: "室內", kind: "done" },
+          { d: "三", s: "室內", kind: "done" },
+          { d: "四", s: thuLabel, kind: thuState },
+          { d: "五", s: "休", kind: "rest" },
+          { d: "六", s: state.overtimeMode === "rebalance" ? "10K" : "河濱", kind: state.overtimeMode === "rebalance" ? "warn" : "outdoor" },
+          { d: "日", s: "休", kind: "rest" }
+        ];
+
+        var actBtn = el("button", {
+          type: "button", class: "ap-sec-action tabular",
+          onClick: function () { if (state.strengthCount < 2) logStrengthQuick(); else showToast("本週護腿目標已達成 2/2"); }
+        }, state.strengthCount < 2 ? "護腿 " + state.strengthCount + "/2 +" : "護腿 2/2 ✓");
+
+        return sectionBlock("本週進度 · 每週 4 跑不補課", actBtn, el("div", { class: "ap-group" }, [
+          el("div", { class: "ap-week-row" }, days.map(function (x) {
+            var cls = "ap-day-circle";
+            var inner = icon("minus", 14);
+            if (x.kind === "done") { cls += " ap-dc-done"; inner = icon("check", 15); }
+            else if (x.kind === "today") { cls += " ap-dc-today"; inner = icon("flame", 15); }
+            else if (x.kind === "warn") { cls += " ap-dc-warn"; inner = icon("shield", 15); }
+            else if (x.kind === "err") { cls += " ap-dc-err"; inner = icon("alert", 15); }
+            else if (x.kind === "outdoor") { cls += " ap-dc-outdoor"; inner = icon("route", 15); }
+            return el("div", { class: "ap-day-col" }, [
+              el("span", { class: "ap-day-lbl", text: x.d }),
+              el("span", { class: cls }, inner),
+              el("span", { class: "ap-day-sub", text: x.s })
+            ]);
+          })),
+          (state.restStrengthAdded && state.lastStrengthActId) ? el("button", {
+            type: "button", class: "ap-row ap-hairline",
+            onClick: function () { undoLastStrength(); }
+          }, [
+            el("span", { class: "ap-row-title t-error", text: "撤銷剛才的護腿紀錄" }),
+            el("span", { class: "ap-row-trail" }, [el("span", { style: "font-size:13px;", text: "誤點復原" }), el("span", { class: "ap-chev" }, icon("close", 15))])
+          ]) : null,
+          el("button", {
+            type: "button", class: "ap-row ap-hairline",
+            onClick: function () { state.sheet = "manual"; render(); }
+          }, [
+            el("span", { class: "ap-row-title", text: "沒戴錶？手動補登" }),
+            el("span", { class: "ap-row-trail" }, [el("span", { style: "font-size:13px;", text: "僅計時長與體感" }), el("span", { class: "ap-chev" }, icon("chevronRight", 16))])
+          ])
+        ]), "週末固定路線：" + gateName + "。");
+      }
+
+      function renderTodayTab() {
+        var hasInbox = state.inboxMode !== "none" && !state.inboxArchived;
+        var s1 = state.checkinSaved ? "ap-sdot-done" : "ap-sdot-active";
+        var s2 = state.plantar >= 4 ? "ap-sdot-err" : state.plantar >= 2 ? "ap-sdot-warn" : (hasInbox || state.inboxArchived) ? "ap-sdot-done" : state.checkinSaved ? "ap-sdot-active" : "";
+        var s3 = state.inboxArchived ? "ap-sdot-done" : hasInbox ? "ap-sdot-active" : "";
+
+        var stepLine;
+        if (state.plantar >= 4) stepLine = "已啟動停跑保護 · 今日改為冰敷與就醫評估";
+        else if (state.plantar >= 2) stepLine = "已啟動護腳提醒 · 今日先暫停跑步";
+        else if (!state.checkinSaved) stepLine = "步驟 1/3 · 先花 10 秒完成晨起簽到";
+        else if (hasInbox) stepLine = "步驟 3/3 · 補勾體感，儲存今日紀錄";
+        else if (state.inboxArchived) stepLine = "已完成 · 今日簽到與訓練紀錄已存入 Log";
+        else stepLine = "步驟 2/3 · 跑完後匯入 Garmin 紀錄";
+
+        var head = el("header", { class: "ap-page-head" }, [
+          el("div", { class: "ap-page-eyebrow tabular", text: state.isWeekend ? "4 月 10 日 週六 · 第 14 週（河濱長跑）" : "4 月 8 日 週四 · 第 14 週（基礎期）" }),
+          el("h1", { class: "ap-large-title", text: "Today" }),
+          el("div", { class: "ap-inline-steps" }, [
+            el("span", { class: "ap-step-dots", "aria-hidden": "true" }, [
+              el("span", { class: "ap-sdot " + s1 }),
+              el("span", { class: "ap-sdot " + s2 }),
+              el("span", { class: "ap-sdot " + s3 })
+            ]),
+            el("span", { text: stepLine })
+          ])
+        ]);
+
+        var list = [head, renderMorningSection(), renderHeroSection()];
+        var ib = renderInboxSection();
+        if (ib) list.push(ib);
+        list.push(renderWeeklySection());
+        return el("div", { class: "ap-stack" }, list);
+      }
+
+      // ===== TAB 2: LOG =====
+      function chartDimWidth() {
+        var vw = window.innerWidth || 390;
+        return vw < 640 ? 300 : 600;
+      }
+
+      function renderVolumeBarChart() {
+        var series = RAW_STATE.weekly_volume_8w.map(function (d, idx) {
+          if (idx === RAW_STATE.weekly_volume_8w.length - 1) {
+            return { w: d.w, minutes: d.minutes + state.addedMinutesWeek, outdoor_km: Math.round((d.outdoor_km + state.addedOutdoorKmWeek) * 10) / 10, runs: d.runs + state.addedRunsWeek, deload: d.deload };
+          }
+          return d;
+        });
+        var isMin = state.logChartMode === "minutes";
+        var isNarrow = (window.innerWidth || 390) < 640;
+        var W = chartDimWidth(), H = isNarrow ? 174 : 188, PL = isNarrow ? 40 : 46, PR = 10, PT = 22, PB = 28;
+        var vals = series.map(function (d) { return isMin ? d.minutes : d.outdoor_km; });
+        var maxV = isMin ? Math.max(200, Math.ceil(Math.max.apply(null, vals) / 50) * 50) : Math.max(14, Math.ceil(Math.max.apply(null, vals) / 4) * 4);
+        var slotW = (W - PL - PR) / series.length;
+        var barW = Math.min(32, slotW * 0.54);
+
+        var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "ap-chart-svg", role: "img", "aria-label": isMin ? "近 8 週每週總跑步時間" : "近 8 週每週戶外距離" });
+        svg.appendChild(svgEl("text", { x: PL - 6, y: 12, "text-anchor": "end", "font-size": 12, fill: "var(--muted-foreground)" }, isMin ? "分" : "km"));
+        [0, 0.5, 1].forEach(function (frac) {
+          var gv = Math.round(maxV * frac), gy = PT + (1 - frac) * (H - PT - PB);
+          svg.appendChild(svgEl("line", { x1: PL, y1: gy, x2: W - PR, y2: gy, stroke: "var(--card-border)", "stroke-width": 1, "stroke-opacity": 0.55, "stroke-dasharray": "3 4" }));
+          svg.appendChild(svgEl("text", { x: PL - 6, y: gy + 4, "text-anchor": "end", "font-size": 12, fill: "var(--muted-foreground)" }, String(gv)));
+        });
+        series.forEach(function (d, i) {
+          var v = isMin ? d.minutes : d.outdoor_km;
+          var h = Math.max(4, (v / maxV) * (H - PT - PB));
+          var x = PL + i * slotW + (slotW - barW) / 2, y = H - PB - h;
+          var sel = state.selectedVolWeekIdx === i;
+          svg.appendChild(svgEl("rect", { x: x, y: y, width: barW, height: h, rx: 5, fill: sel ? "var(--primary)" : d.deload ? "var(--chart-2)" : "var(--chart-1)", "fill-opacity": sel ? 1 : (d.deload ? 0.55 : 0.28) }));
+          svg.appendChild(svgEl("rect", { x: PL + i * slotW, y: 0, width: slotW, height: H, fill: "transparent", class: "ap-svg-hit", onClick: function () { state.selectedVolWeekIdx = i; render(); } }));
+          var lbl = isNarrow ? d.w.slice(1) : d.w;
+          svg.appendChild(svgEl("text", { x: PL + i * slotW + slotW / 2, y: H - 8, "text-anchor": "middle", "font-size": 12, "font-weight": sel ? "700" : "400", fill: sel ? "var(--foreground)" : "var(--muted-foreground)" }, lbl));
+        });
+        return { svg: svg, selected: series[state.selectedVolWeekIdx] || series[series.length - 1] };
+      }
+
+      function renderLogTab() {
+        var base = RAW_STATE.volume_summary[state.logPeriod];
+        var totalMin = base.minutes + state.addedMinutesWeek;
+        var totalKm = Math.round((base.outdoor_km + state.addedOutdoorKmWeek) * 10) / 10;
+        var totalRuns = base.runs + state.addedRunsWeek;
+        var totalStr = base.strength + state.addedStrengthWeek;
+        var chartRes = renderVolumeBarChart();
+        var sel = chartRes.selected;
+
+        var filtered = state.activities.filter(function (a) { return state.logFilter === "all" || a.track === state.logFilter; });
+        var listTitle = state.logFilter === "all" ? "最近 " + filtered.length + " 筆紀錄" : "篩選結果 · " + filtered.length + " 筆";
+
+        return el("div", { class: "ap-stack" }, [
+          el("header", { class: "ap-page-head" }, [
+            el("div", { class: "ap-page-eyebrow tabular", text: "跑步機計時間，戶外 GPS 計距離" }),
+            el("h1", { class: "ap-large-title", text: "Log" }),
+            el("div", { style: "margin-top:6px;" }, [
+              segmented("ap-seg-3", [
+                { label: "近 7 天", active: state.logPeriod === "week", onClick: function () { state.logPeriod = "week"; render(); } },
+                { label: "近 30 天", active: state.logPeriod === "month", onClick: function () { state.logPeriod = "month"; render(); } },
+                { label: "近 90 天", active: state.logPeriod === "quarter", onClick: function () { state.logPeriod = "quarter"; render(); } }
+              ])
+            ])
+          ]),
+          sectionBlock("訓練量總覽 · " + base.label, infoAction("dual_track_volume"), el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-kpi-grid tabular" }, [
+              { k: "總跑步時間", v: formatDuration(totalMin), s: "室內＋戶外" },
+              { k: "戶外 GPS", v: totalKm.toFixed(1) + " km", s: "不含跑步機" },
+              { k: "完成跑次", v: totalRuns + " / " + base.plan_runs, s: "含 20 分保鏈" },
+              { k: "護腿肌力", v: totalStr + " / " + base.plan_strength, s: "10 分/次" }
+            ].map(function (m) {
+              return el("div", { class: "ap-kpi-cell" }, [
+                el("div", { class: "ap-kpi-label", text: m.k }),
+                el("div", { class: "ap-kpi-val", text: m.v }),
+                el("div", { class: "ap-kpi-sub", text: m.s })
+              ]);
+            })),
+            el("div", { class: "ap-row ap-hairline", style: "min-height:auto;padding-top:10px;padding-bottom:10px;" }, [
+              el("span", { class: "ap-row-sub", text: "室內跑步機手錶距離誤差大，因此統一用「總時間」加總，公里數僅計算戶外 GPS。" })
+            ]),
+            el("div", { class: "ap-pad ap-hairline" }, [
+              el("div", { class: "ap-row-title-bold", style: "font-size:14px;margin-bottom:2px;", text: "近 8 週每週變化（點柱狀看明細）" }),
+              el("div", { class: "ap-row-sub tabular", style: "margin-bottom:10px;", text: "已選第 " + parseInt(sel.w.slice(1), 10) + " 週" + (sel.deload ? "（減量週）" : "") + " · " + formatDuration(sel.minutes) + " · 戶外 " + sel.outdoor_km.toFixed(1) + " km · " + sel.runs + " 跑" }),
+              segmented("ap-seg-2", [
+                { label: "每週總時間", active: state.logChartMode === "minutes", onClick: function () { state.logChartMode = "minutes"; render(); } },
+                { label: "每週戶外距離", active: state.logChartMode === "outdoor_km", onClick: function () { state.logChartMode = "outdoor_km"; render(); } }
+              ]),
+              el("div", { class: "ap-mt-12" }, chartRes.svg),
+              el("div", { class: "ap-legend" }, [
+                el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lswatch ap-lswatch-norm" }), el("span", { text: "一般週" })]),
+                el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lswatch ap-lswatch-deload" }), el("span", { text: "減量週" })]),
+                el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lswatch ap-lswatch-sel" }), el("span", { text: "目前選取" })])
+              ])
+            ])
+          ])),
+          sectionBlock("快速記錄", null, el("div", { class: "ap-group" }, [
+            el("button", { type: "button", class: "ap-row", onClick: function () { state.sheet = "manual"; render(); } }, [
+              el("div", { class: "ap-row-lead" }, [
+                el("span", { class: "ap-row-icon ap-ic-primary" }, icon("plus", 17)),
+                el("span", { class: "ap-row-title", text: "沒戴錶手動補登" })
+              ]),
+              el("span", { class: "ap-chev" }, icon("chevronRight", 17))
+            ]),
+            el("button", { type: "button", class: "ap-row ap-hairline ap-hairline-icon", onClick: function () { logStrengthQuick(); } }, [
+              el("div", { class: "ap-row-lead" }, [
+                el("span", { class: "ap-row-icon ap-ic-success" }, icon("shield", 16)),
+                el("span", { class: "ap-row-title", text: "補記 10 分鐘護腿肌力" })
+              ]),
+              el("span", { class: "ap-chev" }, icon("chevronRight", 17))
+            ])
+          ])),
+          sectionBlock(listTitle, null, el("div", { class: "ap-group" }, [
+            el("div", { style: "padding:10px 14px;" }, [
+              segmented("ap-seg-4", [
+                { label: "全部", active: state.logFilter === "all", onClick: function () { state.logFilter = "all"; render(); } },
+                { label: "室內", active: state.logFilter === "treadmill", onClick: function () { state.logFilter = "treadmill"; render(); } },
+                { label: "河濱", active: state.logFilter === "outdoor", onClick: function () { state.logFilter = "outdoor"; render(); } },
+                { label: "護腿", active: state.logFilter === "strength", onClick: function () { state.logFilter = "strength"; render(); } }
+              ])
+            ])
+          ].concat(filtered.map(function (a) {
+            var icCls = a.track === "outdoor" ? "ap-ic-chart2" : a.track === "strength" ? "ap-ic-success" : "ap-ic-primary";
+            var icName = a.track === "outdoor" ? "route" : a.track === "strength" ? "shield" : "flame";
+            var sub = a.track === "outdoor"
+              ? a.date + (a.distance_km ? " · " + a.pace + (a.avg_hr ? " · " + a.avg_hr + " bpm" : "") : " · 手動補登")
+              : a.track === "strength"
+                ? a.date + " · 肌力伸展"
+                : a.date + " · " + (a.avg_hr ? a.avg_hr + " bpm · 室內計時" : "手動計時");
+            var rightVal = a.track === "outdoor" && a.distance_km ? a.distance_km.toFixed(1) + " km" : a.duration_min + " 分";
+            return el("button", {
+              type: "button", class: "ap-row ap-hairline ap-hairline-icon",
+              onClick: function () { state.activeActivityId = a.id; state.showActivitySealed = false; state.sheet = "activity"; render(); }
+            }, [
+              el("div", { class: "ap-row-lead" }, [
+                el("span", { class: "ap-row-icon " + icCls }, icon(icName, 16)),
+                el("div", { class: "ap-row-text" }, [
+                  el("span", { class: "ap-row-title ap-row-title-bold ap-ellipsis", text: a.title }),
+                  el("span", { class: "ap-row-sub tabular ap-ellipsis", text: sub })
+                ])
+              ]),
+              el("span", { class: "ap-row-trail tabular" }, [
+                el("span", { class: "ap-row-val", text: rightVal }),
+                el("span", { class: "ap-chev" }, icon("chevronRight", 16))
+              ])
+            ]);
+          }))))
+        ]);
+      }
+
+      // ===== TAB 3: PROGRESS (Minimalist Modular Focus Chart + Plug-and-Play Slots) =====
+      function formatPaceFromEf(ef, hr) {
+        var speed = ef * hr;
+        if (!speed || speed <= 0) return "—";
+        var sec = Math.round(60000 / speed);
+        var mm = Math.floor(sec / 60);
+        var ss = sec % 60;
+        return mm + ":" + (ss < 10 ? "0" + ss : ss);
+      }
+
+      function getFocusMetricReadout(m, idx) {
+        var ef12 = RAW_STATE.ef_series.slice(-12);
+        var wt12 = RAW_STATE.weight_series.slice(-12);
+        var dEf = ef12[idx] || ef12[11];
+        var dWt = wt12[idx] || wt12[11];
+        var wk = dEf.w;
+
+        if (m.id === "ef") {
+          if (state.efMode === "adj") {
+            return {
+              big: formatPaceFromEf(dEf.adj_ef, dEf.hr) + " /km",
+              sub: wk + " · 扣濕熱等效（原始 " + dEf.pace + " · " + dEf.temp_c + "°C，±3%）"
+            };
+          }
+          return {
+            big: dEf.pace + " /km",
+            sub: wk + " · " + dEf.hr + " bpm · " + dEf.km + " km · " + dEf.temp_c + "°C"
+          };
+        }
+        if (m.id === "pahr") {
+          return {
+            big: dEf.pa_hr.toFixed(1) + "%",
+            sub: wk + " · 河濱 " + dEf.km + " km · " + (dEf.pa_hr < 5 ? "低於 5% 續航穩定" : "略高於 5%（" + dEf.temp_c + "°C " + dEf.weather + "）")
+          };
+        }
+        if (m.id === "adherence") {
+          var adv = m.series12[idx];
+          return {
+            big: adv + "%",
+            sub: idx === 11 ? "W14（本週按進度）· 累計維持率 94%" : wk + " · 完成 " + Math.round(adv / 25) + " / 4 跑（含保鏈）"
+          };
+        }
+        if (m.id === "gct") {
+          return {
+            big: "+" + m.series12[idx] + " ms",
+            sub: wk + " · 長跑尾聲觸地時間變化（越近 0 ms 越穩）"
+          };
+        }
+        if (m.id === "ctl") {
+          return {
+            big: String(m.series12[idx]),
+            sub: wk + " · 室內＋戶外 42 日長期體能指數"
+          };
+        }
+        if (m.id === "plantar") {
+          var pv = m.series12[idx];
+          return {
+            big: pv + " 分",
+            sub: pv >= 2 ? wk + " · 當週最高 " + pv + " 分（已啟動降階護腳）" : (idx === 11 ? "W14 · 今日 0 分（連 7 天 ≤ 1 分）" : wk + " · 當週最高 " + pv + " 分（正常範圍）")
+          };
+        }
+        if (m.id === "rhr") {
+          return {
+            big: m.series12[idx] + " bpm",
+            sub: wk + " · 7 日晨間平均靜止心率"
+          };
+        }
+        if (m.id === "weight") {
+          return {
+            big: dWt.avg.toFixed(1) + " kg",
+            sub: wk + " · 7 日空腹均線（上半年目標 69–71 kg）"
+          };
+        }
+        if (m.id === "hrv") {
+          return {
+            big: m.series12[idx] + " ms",
+            sub: wk + " · 夜間 7 日均值（個人正常區間 52–65 ms）"
+          };
+        }
+        return {
+          big: m.series12[idx].toFixed(2),
+          sub: wk + " · 近 7 天 / 28 天負荷比（僅供傳統對照）"
+        };
+      }
+
+      function renderFocusChart(m) {
+        var ef12 = RAW_STATE.ef_series.slice(-12);
+        var wt12 = RAW_STATE.weight_series.slice(-12);
+        var startIdx = state.chartRange === 4 ? 8 : 0;
+        var sliceEf = ef12.slice(startIdx);
+        var count = sliceEf.length;
+        var isNarrow = (window.innerWidth || 390) < 640;
+        var W = chartDimWidth(), H = isNarrow ? 186 : 200, PL = isNarrow ? 48 : 52, PR = 14, PT = 16, PB = 28;
+        var plotW = W - PL - PR, plotH = H - PT - PB;
+        var labelSet = count === 4 ? { 0: true, 1: true, 2: true, 3: true } : (isNarrow ? { 0: true, 4: true, 8: true, 11: true } : { 0: true, 2: true, 4: true, 6: true, 8: true, 11: true });
+
+        var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "ap-chart-svg", role: "img", "aria-label": m.title + "趨勢圖" });
+
+        // Discrete weekly bar mode for adherence & plantar score
+        if (m.id === "adherence" || m.id === "plantar") {
+          var isPlantar = m.id === "plantar";
+          var minB = 0, maxB = isPlantar ? 4 : 100;
+          var ticksB = isPlantar ? [0, 2, 4] : [0, 50, 100];
+          var slotW = plotW / count;
+          var barW = Math.min(isNarrow ? 24 : 32, Math.max(12, slotW * 0.56));
+          function yBar(v) { return PT + (1 - (v - minB) / (maxB - minB)) * plotH; }
+
+          ticksB.forEach(function (gv) {
+            var gy = yBar(gv);
+            var isWarnLine = isPlantar && gv === 2;
+            svg.appendChild(svgEl("line", {
+              x1: PL, y1: gy, x2: W - PR, y2: gy,
+              stroke: isWarnLine ? "var(--warning)" : "var(--card-border)",
+              "stroke-width": isWarnLine ? 1.2 : 1,
+              "stroke-opacity": isWarnLine ? 0.65 : 0.5,
+              "stroke-dasharray": isWarnLine ? "4 4" : "3 4"
+            }));
+            svg.appendChild(svgEl("text", { x: PL - 6, y: gy + 4, "text-anchor": "end", "font-size": 12, fill: "var(--muted-foreground)" }, isPlantar ? (gv + " 分") : (gv + "%")));
+          });
+
+          sliceEf.forEach(function (d, i) {
+            var gIdx = startIdx + i;
+            var val = m.series12[gIdx];
+            var isSel = state.selectedPointIdx === gIdx;
+            var cx = PL + slotW * (i + 0.5);
+            var bh = val === 0 ? 5 : Math.max(6, ((val - minB) / (maxB - minB)) * plotH);
+            var by = PT + plotH - bh;
+            var bColor = isPlantar ? (val >= 2 ? "var(--warning)" : (val === 0 ? "var(--success)" : "var(--chart-2)")) : "var(--chart-1)";
+
+            svg.appendChild(svgEl("rect", {
+              x: (cx - barW / 2).toFixed(1), y: by.toFixed(1),
+              width: barW.toFixed(1), height: bh.toFixed(1), rx: 5,
+              fill: bColor, "fill-opacity": isSel ? 0.95 : 0.36
+            }));
+            if (labelSet[i]) {
+              svg.appendChild(svgEl("text", {
+                x: cx.toFixed(1), y: H - 7,
+                "text-anchor": "middle", "font-size": 12,
+                fill: isSel ? "var(--foreground)" : "var(--muted-foreground)"
+              }, d.w));
+            }
+            svg.appendChild(svgEl("rect", {
+              x: (PL + slotW * i).toFixed(1), y: PT,
+              width: slotW.toFixed(1), height: H - PT,
+              fill: "transparent", class: "ap-svg-hit",
+              onClick: function () { state.selectedPointIdx = gIdx; render(); }
+            }));
+          });
+          return svg;
+        }
+
+        // Continuous monotone spline + tonal area mode
+        var vals = [], minV = 0, maxV = 1, ticks = [], strokeColor = "var(--chart-1)";
+        function fmtTick(gv) { return String(gv); }
+
+        if (m.id === "ef") {
+          vals = sliceEf.map(function (d) { return state.efMode === "raw" ? d.raw_ef : d.adj_ef; });
+          minV = Math.min.apply(null, vals) - 0.022;
+          maxV = Math.max.apply(null, vals) + 0.022;
+          ticks = [minV, minV + (maxV - minV) / 2, maxV];
+          fmtTick = function (gv) { return gv.toFixed(2); };
+          strokeColor = "var(--chart-1)";
+        } else if (m.id === "pahr") {
+          vals = sliceEf.map(function (d) { return d.pa_hr; });
+          minV = 1.5; maxV = 8.5; ticks = [2, 5, 8];
+          fmtTick = function (gv) { return gv + "%"; };
+          strokeColor = "var(--chart-1)";
+        } else if (m.id === "weight") {
+          var sliceWt = wt12.slice(startIdx);
+          vals = sliceWt.map(function (d) { return d.avg; });
+          minV = 68.5; maxV = 75.5; ticks = [69, 71, 73, 75];
+          fmtTick = function (gv) { return gv + " kg"; };
+          strokeColor = "var(--success)";
+        } else if (m.id === "rhr") {
+          vals = m.series12.slice(startIdx);
+          minV = 50; maxV = 57; ticks = [51, 54, 57];
+          strokeColor = "var(--chart-2)";
+        } else if (m.id === "gct") {
+          vals = m.series12.slice(startIdx);
+          minV = 0; maxV = 20; ticks = [0, 10, 20];
+          fmtTick = function (gv) { return "+" + gv; };
+          strokeColor = "var(--chart-1)";
+        } else if (m.id === "ctl") {
+          vals = m.series12.slice(startIdx);
+          minV = 20; maxV = 46; ticks = [24, 34, 44];
+          strokeColor = "var(--chart-1)";
+        } else if (m.id === "hrv") {
+          vals = m.series12.slice(startIdx);
+          minV = 48; maxV = 68; ticks = [50, 58, 66];
+          strokeColor = "var(--success)";
+        } else {
+          vals = m.series12.slice(startIdx);
+          minV = 0.7; maxV = 1.4; ticks = [0.8, 1.05, 1.3];
+          fmtTick = function (gv) { return gv.toFixed(1); };
+          strokeColor = "var(--muted-foreground)";
+        }
+
+        function xPos(i) { return PL + (count === 1 ? 0 : (i / (count - 1)) * plotW); }
+        function yPos(v) { return PT + (1 - (v - minV) / (maxV - minV)) * plotH; }
+
+        var gradId = "apFocusGrad_" + m.id;
+        svg.appendChild(svgEl("defs", null, [
+          svgEl("linearGradient", { id: gradId, x1: "0", y1: "0", x2: "0", y2: "1" }, [
+            svgEl("stop", { offset: "0%", "stop-color": strokeColor, "stop-opacity": "0.18" }),
+            svgEl("stop", { offset: "100%", "stop-color": strokeColor, "stop-opacity": "0.01" })
+          ])
+        ]));
+
+        // Contextual reference bands / lines
+        if (m.id === "weight") {
+          var yTopW = yPos(71.0), yBotW = yPos(69.0);
+          svg.appendChild(svgEl("rect", { x: PL, y: yTopW, width: plotW, height: Math.max(2, yBotW - yTopW), rx: 3, fill: "var(--success)", "fill-opacity": 0.1 }));
+        } else if (m.id === "hrv") {
+          var yTopH = yPos(65), yBotH = yPos(52);
+          svg.appendChild(svgEl("rect", { x: PL, y: yTopH, width: plotW, height: Math.max(2, yBotH - yTopH), rx: 3, fill: "var(--success)", "fill-opacity": 0.1 }));
+        } else if (m.id === "acwr") {
+          var yTopA = yPos(1.3), yBotA = yPos(0.8);
+          svg.appendChild(svgEl("rect", { x: PL, y: yTopA, width: plotW, height: Math.max(2, yBotA - yTopA), rx: 3, fill: "var(--muted-foreground)", "fill-opacity": 0.08 }));
+        } else if (m.id === "ef") {
+          sliceEf.forEach(function (d, i) {
+            if (d.w === "W04" || d.w === "W08" || d.w === "W12") {
+              svg.appendChild(svgEl("rect", { x: xPos(i) - 7, y: PT, width: 14, height: plotH, rx: 4, fill: "var(--chart-2)", "fill-opacity": 0.1 }));
+            }
+          });
+        }
+
+        ticks.forEach(function (gv) {
+          var gy = yPos(gv);
+          var isRef = m.id === "pahr" && gv === 5;
+          svg.appendChild(svgEl("line", {
+            x1: PL, y1: gy, x2: W - PR, y2: gy,
+            stroke: isRef ? "var(--warning)" : "var(--card-border)",
+            "stroke-width": isRef ? 1.2 : 1,
+            "stroke-opacity": isRef ? 0.65 : 0.5,
+            "stroke-dasharray": isRef ? "4 4" : "3 4"
+          }));
+          svg.appendChild(svgEl("text", { x: PL - 6, y: gy + 4, "text-anchor": "end", "font-size": 12, fill: "var(--muted-foreground)" }, fmtTick(gv)));
+        });
+
+        if (m.id === "weight") {
+          wt12.slice(startIdx).forEach(function (d, i) {
+            d.daily.forEach(function (dv) {
+              svg.appendChild(svgEl("circle", { cx: xPos(i), cy: yPos(dv), r: 2, fill: "var(--muted-foreground)", "fill-opacity": 0.3 }));
+            });
+          });
+        }
+
+        var pts = vals.map(function (v, i) { return { x: xPos(i), y: yPos(v) }; });
+        if (pts.length >= 2) {
+          var curveD = monotoneSplinePath(pts), baseY = (H - PB).toFixed(1);
+          svg.appendChild(svgEl("path", { d: curveD + " L " + pts[pts.length - 1].x.toFixed(1) + " " + baseY + " L " + pts[0].x.toFixed(1) + " " + baseY + " Z", fill: "url(#" + gradId + ")" }));
+          svg.appendChild(svgEl("path", { d: curveD, fill: "none", stroke: strokeColor, "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+        }
+
+        var hitStepW = count > 1 ? plotW / (count - 1) : plotW;
+        sliceEf.forEach(function (d, i) {
+          var gIdx = startIdx + i;
+          var cx = pts[i].x, cy = pts[i].y;
+          var isSel = state.selectedPointIdx === gIdx;
+          var isHumidDot = m.id === "ef" && d.humid;
+
+          if (isSel) {
+            svg.appendChild(svgEl("circle", { cx: cx, cy: cy, r: 9, fill: strokeColor, "fill-opacity": 0.16 }));
+          }
+          svg.appendChild(svgEl("circle", {
+            cx: cx, cy: cy, r: isSel ? 5 : 3.6,
+            fill: isHumidDot ? "var(--card)" : strokeColor,
+            stroke: isHumidDot ? "var(--warning)" : "var(--card)",
+            "stroke-width": isHumidDot ? 2.1 : 1.6
+          }));
+          if (labelSet[i]) {
+            svg.appendChild(svgEl("text", {
+              x: cx, y: H - 7,
+              "text-anchor": i === 0 ? "start" : i === count - 1 ? "end" : "middle",
+              "font-size": 12,
+              fill: isSel ? "var(--foreground)" : "var(--muted-foreground)"
+            }, d.w));
+          }
+          var hx = i === 0 ? PL : cx - hitStepW / 2;
+          var hw = (i === 0 || i === count - 1) ? (hitStepW / 2 + 12) : hitStepW;
+          if (i === 0) hx = PL - 10;
+          svg.appendChild(svgEl("rect", {
+            x: hx.toFixed(1), y: PT,
+            width: Math.max(20, hw).toFixed(1), height: H - PT,
+            fill: "transparent", class: "ap-svg-hit",
+            onClick: function () { state.selectedPointIdx = gIdx; render(); }
+          }));
+        });
+
+        return svg;
+      }
+
+      function renderFocusLegend(m) {
+        if (m.id === "ef") {
+          return el("div", { class: "ap-legend" }, [
+            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-ldot ap-ldot-cool" }), el("span", { text: "涼爽日" })]),
+            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-ldot ap-ldot-humid" }), el("span", { text: "濕熱日（≥26°C）" })]),
+            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lbar" }), el("span", { text: "減量週" })])
+          ]);
+        }
+        if (m.id === "weight") {
+          return el("div", { class: "ap-legend" }, [
+            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-ldot ap-ldot-success" }), el("span", { text: "7 日空腹均線" })]),
+            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lband" }), el("span", { text: "上半年目標區間（69–71 kg）" })])
+          ]);
+        }
+        var noteMap = {
+          pahr: "虛線為 5% 穩定門檻 · 越低代表長跑後段越不掉速",
+          adherence: "每週 4 跑完成比例 · 20 分保鏈與護腳休跑皆計入維持",
+          gct: "長跑後段觸地時間增加量 · 越接近 0 ms 步態越穩",
+          ctl: "42 日長期體能負荷 · 室內計時與戶外合併計算",
+          plantar: "虛線為 2 分護腳線 · 綠 0 無感、藍 1 微緊、橘 ≥2 降階護腳",
+          rhr: "7 日晨間靜止心率均值 · 緩步下降代表有氧與恢復提升",
+          hrv: "綠底為個人近 60 天正常區間（52–65 ms）",
+          acwr: "灰底 0.8–1.3 為傳統參考區間（不作為紅燈依據）"
+        };
+        return el("div", { class: "ap-legend" }, [
+          el("span", { text: noteMap[m.id] || "" })
+        ]);
+      }
+
+      function switchProgressCategory(cat) {
+        if (state.progressCat === cat) return;
+        state.progressCat = cat;
+        var pref = cat === "fitness" ? state.lastFitnessMetric : state.lastRecoveryMetric;
+        var catEnabled = PROGRESS_METRICS.filter(function (m) { return m.cat === cat && state.visibleMetrics[m.id]; });
+        var found = catEnabled.filter(function (m) { return m.id === pref; })[0] || catEnabled[0];
+        if (found) state.activeMetricId = found.id;
+        render();
+      }
+
+      function selectProgressMetric(m) {
+        state.activeMetricId = m.id;
+        if (m.cat === "fitness") state.lastFitnessMetric = m.id;
+        else state.lastRecoveryMetric = m.id;
+        render();
+      }
+
+      function renderProgressTab() {
+        var catMetrics = PROGRESS_METRICS.filter(function (m) {
+          return m.cat === state.progressCat && state.visibleMetrics[m.id];
+        });
+        var activeMetric = catMetrics.filter(function (m) { return m.id === state.activeMetricId; })[0] || catMetrics[0] || null;
+        if (activeMetric && state.activeMetricId !== activeMetric.id) {
+          state.activeMetricId = activeMetric.id;
+        }
+
+        var minIdx = state.chartRange === 4 ? 8 : 0;
+        if (state.selectedPointIdx < minIdx || state.selectedPointIdx > 11) {
+          state.selectedPointIdx = 11;
+        }
+
+        var blocks = [
+          el("header", { class: "ap-page-head" }, [
+            el("div", { class: "ap-page-eyebrow", text: "長期趨勢 · 點按下方指標切換圖表" }),
+            el("div", { class: "ap-page-title-row" }, [
+              el("h1", { class: "ap-large-title", text: "Progress" }),
+              el("button", {
+                type: "button", class: "ap-btn ap-btn-tinted",
+                style: "min-height:44px;padding:0 14px;border-radius:999px;font-size:14px;",
+                onClick: function () { state.sheet = "metrics"; render(); }
+              }, [icon("sliders", 15), el("span", { text: "編輯指標" })])
+            ]),
+            el("div", { style: "margin-top:8px;" }, [
+              segmented("ap-seg-2", [
+                { label: "訓練進步", active: state.progressCat === "fitness", onClick: function () { switchProgressCategory("fitness"); } },
+                { label: "身體恢復", active: state.progressCat === "recovery", onClick: function () { switchProgressCategory("recovery"); } }
+              ])
+            ])
+          ])
+        ];
+
+        if (!activeMetric) {
+          blocks.push(el("div", { class: "ap-group ap-pad-lg", style: "text-align:center;" }, [
+            el("div", { style: "font-size:16px;font-weight:650;", text: "此分類目前未勾選任何指標" }),
+            el("div", { class: "ap-row-sub ap-mt-8", text: "隨時可在「編輯指標」開啟或替換想觀察的項目。" }),
+            el("button", { type: "button", class: "ap-btn ap-btn-prominent ap-mt-12", onClick: function () { state.sheet = "metrics"; render(); } }, "編輯顯示指標")
+          ]));
+        } else {
+          var ro = getFocusMetricReadout(activeMetric, state.selectedPointIdx);
+          var rightControl = activeMetric.id === "ef"
+            ? el("button", {
+                type: "button", class: "ap-chip",
+                "aria-pressed": state.efMode === "adj" ? "true" : "false",
+                onClick: function () { state.efMode = state.efMode === "raw" ? "adj" : "raw"; render(); }
+              }, "扣濕熱")
+            : el("span", {
+                class: "tabular " + activeMetric.deltaCls,
+                style: "font-size:13px;font-weight:600;padding-top:6px;white-space:nowrap;",
+                text: activeMetric.delta
+              });
+
+          blocks.push(sectionBlock(activeMetric.title + " · 點圖表看單週", infoAction(activeMetric.evidenceKey), el("div", { class: "ap-group ap-pad" }, [
+            segmented("ap-seg-2", [
+              { label: "近 4 週", active: state.chartRange === 4, onClick: function () { state.chartRange = 4; if (state.selectedPointIdx < 8) state.selectedPointIdx = 11; render(); } },
+              { label: "近 12 週", active: state.chartRange === 12, onClick: function () { state.chartRange = 12; render(); } }
+            ]),
+            el("div", { style: "display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-height:50px;margin:12px 0 6px;" }, [
+              el("div", { style: "min-width:0;flex:1;" }, [
+                el("div", { class: "tabular", style: "font-size:28px;font-weight:750;letter-spacing:-0.03em;line-height:1.1;color:var(--foreground);", text: ro.big }),
+                el("div", { class: "ap-row-sub tabular", style: "margin-top:3px;", text: ro.sub })
+              ]),
+              rightControl
+            ]),
+            renderFocusChart(activeMetric),
+            renderFocusLegend(activeMetric)
+          ])));
+
+          var catTitle = state.progressCat === "fitness" ? "訓練進步指標" : "身體恢復指標";
+          var rationaleBtn = el("button", {
+            type: "button", class: "ap-btn ap-btn-plain",
+            style: "padding:0 6px;font-size:13px;",
+            onClick: function () { state.sheet = "rationale"; render(); }
+          }, "指標說明");
+
+          blocks.push(sectionBlock(catTitle, rationaleBtn, el("div", { class: "ap-group" }, catMetrics.map(function (m, idx) {
+            var isSel = m.id === activeMetric.id;
+            return el("button", {
+              type: "button",
+              class: "ap-row" + (isSel ? " ap-row-selected" : "") + (idx > 0 ? " ap-hairline" : ""),
+              "aria-pressed": isSel ? "true" : "false",
+              onClick: function () { selectProgressMetric(m); }
+            }, [
+              el("div", { class: "ap-row-lead" }, [
+                el("span", { class: "ap-pdot " + (isSel ? "ap-pdot-primary" : "ap-pdot-muted") }),
+                el("div", { class: "ap-row-text" }, [
+                  el("span", { class: "ap-row-title ap-row-title-bold ap-ellipsis", text: m.title }),
+                  el("span", { class: "ap-row-sub ap-ellipsis", text: m.sub })
+                ])
+              ]),
+              el("div", { class: "ap-row-metric-trail tabular" }, [
+                el("span", { class: "ap-row-val", text: m.val }),
+                el("span", { class: m.deltaCls, style: "font-size:12px;font-weight:500;", text: m.delta })
+              ])
+            ]);
+          }))));
+        }
+
+        // Compact 1-row Cycle Strip (details open in sheet instead of cluttering main page)
+        blocks.push(sectionBlock("賽程進度", null, el("div", { class: "ap-group" }, [
+          el("button", {
+            type: "button", class: "ap-row tabular",
+            onClick: function () { state.sheet = "cycle"; render(); }
+          }, [
+            el("div", { class: "ap-row-text" }, [
+              el("span", { class: "ap-row-title ap-row-title-bold", text: "第 14 / 52 週 · 基礎期" }),
+              el("span", { class: "ap-row-sub", text: "每 4 週減量一次 · 每 2 週教練微調" })
+            ]),
+            el("span", { class: "ap-row-trail" }, [
+              el("span", { class: "ap-row-sub tabular", text: "距台北馬 36 週" }),
+              el("span", { class: "ap-chev" }, icon("chevronRight", 16))
+            ])
+          ])
+        ])));
+
+        return el("div", { class: "ap-stack" }, blocks);
+      }
+
+
+      // ===== TAB 4: COACH =====
+      function coachFieldLabel(field) {
+        if (field === "outdoor_target_km") return "週六外跑";
+        if (field === "weekday_easy_min") return "平日有氧";
+        if (field === "is_deload") return "減量週";
+        return field;
+      }
+
+      function coachFieldVal(field, val) {
+        if (field === "outdoor_target_km") return Number(val).toFixed(1) + " km";
+        if (field === "weekday_easy_min") return String(val) + " 分";
+        if (field === "is_deload") return val ? "減量週" : "增量週";
+        return String(val);
+      }
+
+      function renderCoachTab() {
+        var res = state.coachParseResult;
+        var s1 = state.coachExported ? "ap-sdot-done" : "ap-sdot-active";
+        var s2 = (res && !res.ok) ? "ap-sdot-err" : (res && res.ok) ? "ap-sdot-done" : state.coachExported ? "ap-sdot-active" : "";
+        var s3 = state.coachApplied ? "ap-sdot-done" : (res && res.ok) ? "ap-sdot-active" : "";
+
+        var stepText;
+        if (state.coachApplied) stepText = "已完成 · 複製下方存檔訊息貼回對話即可生效";
+        else if (res && res.ok) stepText = "步驟 3/3 · 勾選要採用的建議，安全後按確認套用";
+        else if (res && !res.ok) stepText = "步驟 2/3 · 回覆裡沒有可匯入的課表格式，課表未變";
+        else if (state.coachExported) stepText = "步驟 2/3 · 貼到外部 AI 討論後，把完整回覆貼回下方";
+        else stepText = "步驟 1/3 · 複製近兩週重點給外部 AI 教練討論";
+
+        var md = buildBiweeklyMarkdown();
+        var maskedNote = maskNotesPII(state.coachNote || "");
+        var blocks = [
+          el("header", { class: "ap-page-head" }, [
+            el("div", { class: "ap-page-eyebrow", text: "雙週課表健檢 · 安全護欄保護" }),
+            el("h1", { class: "ap-large-title", text: "Coach" }),
+            el("p", { class: "ap-page-intro", text: "每兩週把訓練重點貼給你常用的 AI 教練（ChatGPT / Gemini / Claude）討論，再把建議貼回來，系統會幫你把關安全上限，不讓 AI 亂加量。" }),
+            el("div", { class: "ap-inline-steps" }, [
+              el("span", { class: "ap-step-dots", "aria-hidden": "true" }, [
+                el("span", { class: "ap-sdot " + s1 }),
+                el("span", { class: "ap-sdot " + s2 }),
+                el("span", { class: "ap-sdot " + s3 })
+              ]),
+              el("span", { text: stepText })
+            ])
+          ])
+        ];
+
+        // Step 1: Export Grouped List + Inline Expandable Preview
+        var step1Rows = [
+          el("div", { class: "ap-row", style: "padding-bottom:6px;min-height:auto;" }, [
+            el("span", { class: "ap-row-sub", style: "font-weight:600;color:var(--foreground);", text: "這次摘要會整理 3 個重點：" })
+          ]),
+          el("div", { class: "ap-row tabular", style: "min-height:44px;padding-top:6px;padding-bottom:8px;" }, [el("div", { class: "ap-row-lead" }, [el("span", { class: "ap-pdot ap-pdot-success" }), el("span", { class: "ap-row-title", text: "體重每週 −0.2 kg，在目標進度內" })])]),
+          el("div", { class: "ap-row ap-hairline tabular", style: "min-height:44px;" }, [el("div", { class: "ap-row-lead" }, [el("span", { class: "ap-pdot ap-pdot-warning" }), el("span", { class: "ap-row-title", text: "上週六河濱 11.8 km（比近月最長多 18%）" })])]),
+          el("div", { class: "ap-row ap-hairline tabular", style: "min-height:44px;" }, [el("div", { class: "ap-row-lead" }, [el("span", { class: "ap-pdot ap-pdot-primary" }), el("span", { class: "ap-row-title", text: "前週足底微痛 2 分，已啟動護腳觀察" })])]),
+          el("div", { class: "ap-hairline" }, [
+            renderSwitchRow("附上想問教練的補充筆記", "自動遮罩電話、信箱與地址，不外洩個資", state.includeNotes, function () { state.includeNotes = !state.includeNotes; render(); })
+          ])
+        ];
+
+        if (state.includeNotes) {
+          var noteInput = el("input", {
+            type: "text", class: "ap-note-input",
+            placeholder: "例：下週要出差兩天，小腿偏緊…",
+            "aria-label": "補充給教練的筆記"
+          });
+          noteInput.value = state.coachNote;
+          noteInput.addEventListener("input", function (ev) {
+            state.coachNote = ev.target.value;
+            var livePlain = document.getElementById("coach-live-note");
+            if (livePlain) livePlain.textContent = maskNotesPII(state.coachNote || "（尚未填寫筆記）");
+            var liveRaw = document.getElementById("coach-live-raw");
+            if (liveRaw) liveRaw.textContent = buildBiweeklyMarkdown();
+          });
+          step1Rows.push(el("div", { class: "ap-pad", style: "padding-top:4px;padding-bottom:14px;" }, [
+            noteInput,
+            el("div", { id: "coach-live-note", class: "ap-row-sub ap-mt-8", text: "遮罩後：" + maskedNote })
+          ]));
+        }
+
+        step1Rows.push(el("div", { class: "ap-pad ap-hairline" }, [
+          el("button", {
+            type: "button",
+            class: "ap-btn ap-btn-full " + (!state.coachExported ? "ap-btn-prominent" : "ap-btn-tinted"),
+            onClick: function () { state.coachExported = true; copyText(buildBiweeklyMarkdown(), "近兩週摘要"); }
+          }, [icon(state.coachExported ? "check" : "copy", 17), el("span", { text: state.coachExported ? "再次複製近兩週摘要" : "複製近兩週摘要給 AI" })]),
+          el("button", {
+            type: "button",
+            class: "ap-btn ap-btn-plain ap-btn-full ap-mt-8",
+            "aria-expanded": state.coachPreviewOpen ? "true" : "false",
+            onClick: function () { state.coachPreviewOpen = !state.coachPreviewOpen; render(); }
+          }, [
+            el("span", { text: state.coachPreviewOpen ? "收合預覽摘要內容" : "展開預覽摘要內容" }),
+            icon(state.coachPreviewOpen ? "chevronUp" : "chevronDown", 16)
+          ])
+        ]));
+
+        if (state.coachPreviewOpen) {
+          var previewBody;
+          if (state.coachPreviewMode === "plain") {
+            previewBody = el("div", { class: "ap-preview-box tabular" }, [
+              el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "期間" }), el("span", { text: "近兩週（3/27 – 4/8，含 4/3 河濱長跑）" })]),
+              el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "體重與恢復" }), el("span", { text: "72.2 kg（每週 −0.2 kg）· 靜止心率 52 bpm" })]),
+              el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "室內跑" }), el("span", { text: "只送時間與平均心率（不送誤差大的跑步機配速）" })]),
+              el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "戶外河濱" }), el("span", { text: "4/3 跑 11.8 km（均速 6:15/K · 146 bpm · 漂移 3.4% · 32°C 濕度 82%）" })]),
+              el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "隱私保護" }), el("span", { text: "已移除 GPS 軌跡、活動 ID 與住家座標" })]),
+              state.includeNotes ? el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "補充筆記" }), el("span", { text: maskedNote })]) : null,
+              el("div", { class: "ap-pv-item" }, [el("span", { class: "ap-pv-k", text: "回覆語言" }), el("span", { text: "已要求 AI 以繁體中文回覆，並附上可自動檢查的課表格式" })])
+            ]);
+          } else {
+            previewBody = el("pre", { id: "coach-live-raw", class: "ap-pre" }, md);
+          }
+
+          step1Rows.push(el("div", { class: "ap-pad ap-hairline" }, [
+            segmented("ap-seg-2", [
+              { label: "白話重點", active: state.coachPreviewMode === "plain", onClick: function () { state.coachPreviewMode = "plain"; render(); } },
+              { label: "原始傳送格式", active: state.coachPreviewMode === "raw", onClick: function () { state.coachPreviewMode = "raw"; render(); } }
+            ]),
+            el("div", { class: "ap-mt-12" }, previewBody)
+          ]));
+        }
+
+        blocks.push(sectionBlock(
+          "1 · 準備並複製近兩週摘要",
+          state.coachBadge && !state.coachApplied ? el("button", { type: "button", class: "ap-sec-action", onClick: function () { state.coachBadge = false; showToast("已關閉紅點提醒，隨時可回來操作"); } }, "這兩週先不檢視") : null,
+          el("div", { class: "ap-group" }, step1Rows),
+          "已自動省略跑步機配速、GPS 軌跡與住家地址，並要求 AI 以繁體中文回覆。"
+        ));
+
+        // Step 2 & 3: Paste & Review
+        var hasInput = !!state.coachInput.trim();
+        var step2Rows = [
+          el("div", { class: "ap-pad" }, [
+            el("div", { class: "ap-row-sub", style: "margin-bottom:10px;", text: "整段貼上外部 AI 的回覆即可，系統會自動抓取課表建議並檢查有沒有亂加量。" }),
+            (function () {
+              var ta = el("textarea", { class: "ap-textarea", placeholder: "貼上外部 AI 教練的完整回覆…" });
+              ta.value = state.coachInput;
+              ta.addEventListener("input", function (ev) {
+                state.coachInput = ev.target.value;
+                var btn = document.getElementById("coach-parse-btn");
+                if (btn) {
+                  var active = state.coachExported && !state.coachParseResult && !!state.coachInput.trim();
+                  btn.className = "ap-btn " + (active ? "ap-btn-prominent" : "ap-btn-tinted");
+                }
+              });
+              return ta;
+            })(),
+            el("div", { class: "ap-btn-row-asym ap-mt-12" }, [
+              el("button", {
+                id: "coach-parse-btn",
+                type: "button",
+                class: "ap-btn " + (state.coachExported && !res && hasInput ? "ap-btn-prominent" : "ap-btn-tinted"),
+                onClick: function () {
+                  if (!state.coachInput.trim()) { showToast("請先貼上 AI 回覆，或點下方載入範例試玩"); return; }
+                  parseCoachInput(); render();
+                }
+              }, "檢查 AI 建議是否安全"),
+              el("button", {
+                type: "button", class: "ap-btn ap-btn-neutral",
+                onClick: function () { state.coachInput = ""; state.coachParseResult = null; state.coachApplied = false; render(); }
+              }, "清空")
+            ])
+          ])
+        ];
+
+        if (!res) {
+          step2Rows.push(el("button", {
+            type: "button", class: "ap-row ap-hairline",
+            onClick: function () { state.sheet = "coach_samples"; render(); }
+          }, [
+            el("span", { class: "ap-row-title t-primary", style: "font-size:14px;", text: "還不想切換 App？載入模擬 AI 回覆試玩" }),
+            el("span", { class: "ap-chev" }, icon("chevronRight", 16))
+          ]));
+        }
+
+        if (res) {
+          if (!res.ok) {
+            step2Rows.push(el("div", { class: "ap-pad ap-hairline" }, [
+              el("div", { class: "ap-notice ap-notice-error", style: "flex-direction:column;" }, [
+                el("span", { class: "t-error", style: "font-weight:650;", text: "這段回覆無法自動匯入（課表沒有被更動）" }),
+                el("span", { text: res.error }),
+                el("button", {
+                  type: "button", class: "ap-btn ap-btn-neutral ap-btn-full",
+                  onClick: function () { copyText("剛才的回覆格式無法自動讀取：" + res.error + "。請以繁體中文重新整理，並只附上一份標準格式的課表調整建議。", "提醒詞"); }
+                }, "複製提醒詞，請 AI 重新整理")
+              ])
+            ]));
+          } else {
+            if (res.rationale) {
+              step2Rows.push(el("div", { class: "ap-row ap-hairline" }, [
+                el("span", { class: "ap-row-sub", text: "AI 理由：" + res.rationale })
+              ]));
+            }
+            res.items.forEach(function (it) {
+              var overridden = state.diffSafeOverrides[it.idx] !== undefined;
+              var effTo = overridden ? state.diffSafeOverrides[it.idx] : it.to;
+              var sevCls = overridden ? "t-success" : it.severity === "red" ? "t-error" : it.severity === "yellow" ? "t-warning" : "t-success";
+              var sevLabel = overridden ? "安全上限" : it.severity === "red" ? "紅燈攔截" : it.severity === "yellow" ? "留意加量" : "安全";
+              var checked = !!state.diffChecks[it.idx];
+              var fLabel = coachFieldLabel(it.field);
+
+              step2Rows.push(el("div", { class: "ap-row ap-hairline tabular", style: "flex-direction:column;align-items:stretch;gap:8px;" }, [
+                el("div", { style: "display:flex;align-items:center;gap:4px;" }, [
+                  el("button", {
+                    type: "button", role: "checkbox", class: "ap-check-btn",
+                    "aria-checked": checked ? "true" : "false", "aria-label": "勾選 " + it.week_id + " " + fLabel,
+                    onClick: function () { state.diffChecks[it.idx] = !state.diffChecks[it.idx]; state.coachApplied = false; render(); }
+                  }, [el("span", { class: "ap-check-circle" }, checked ? icon("check", 13) : null)]),
+                  el("span", { class: "ap-row-title ap-row-title-bold", text: it.week_id.slice(5) + " · " + fLabel }),
+                  el("span", { class: sevCls, style: "margin-left:auto;font-size:13px;font-weight:600;white-space:nowrap;", text: sevLabel })
+                ]),
+                el("div", { style: "padding-left:38px;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;" }, [
+                  el("span", { class: "ap-strike", text: coachFieldVal(it.field, it.from) }),
+                  el("span", { class: "t-muted", text: "→" }),
+                  el("span", { style: "font-size:20px;font-weight:750;letter-spacing:-0.02em;", text: coachFieldVal(it.field, effTo) }),
+                  el("span", { class: "ap-row-sub", text: it.note })
+                ]),
+                (it.severity !== "green" && !overridden) ? el("div", { style: "padding-left:38px;display:flex;flex-direction:column;gap:8px;" }, [
+                  el("span", { class: sevCls, style: "font-size:13px;line-height:1.4;", text: it.reason }),
+                  it.safeCap !== null ? el("button", {
+                    type: "button", class: "ap-btn ap-btn-tinted ap-btn-full",
+                    onClick: function () { state.diffSafeOverrides[it.idx] = it.safeCap; state.diffChecks[it.idx] = true; state.coachApplied = false; render(); }
+                  }, "改為安全上限 " + coachFieldVal(it.field, it.safeCap)) : null
+                ]) : null
+              ]));
+            });
+
+            var checkedCount = res.items.filter(function (it) { return !!state.diffChecks[it.idx]; }).length;
+            step2Rows.push(el("div", { class: "ap-pad ap-hairline" }, [
+              state.coachApplied
+                ? el("div", { class: "ap-notice ap-notice-success", style: "justify-content:space-between;align-items:center;" }, [
+                    el("span", { class: "t-success", style: "font-weight:600;", text: "已套用調整並產生存檔訊息" }),
+                    el("button", { type: "button", class: "ap-btn-plain", onClick: function () { state.sheet = "sync"; render(); } }, "檢視存檔訊息")
+                  ])
+                : el("button", {
+                    type: "button", class: "ap-btn ap-btn-prominent ap-btn-full",
+                    onClick: function () {
+                      var selected = res.items.filter(function (it) { return state.diffChecks[it.idx]; }).map(function (it) {
+                        return { week_id: it.week_id, field: it.field, to: state.diffSafeOverrides[it.idx] !== undefined ? state.diffSafeOverrides[it.idx] : it.to };
+                      });
+                      if (selected.length === 0) { showToast("請至少勾選一項調整"); return; }
+                      state.coachApplied = true; state.coachBadge = false;
+                      emitSync("套用課表調整 (" + selected.length + " 項)", { type: "plan_patch", confirm_sha256: res.hash, ops: selected });
+                      copyText(state.syncCmd, "存檔訊息");
+                    }
+                  }, "確認套用已勾選 (" + checkedCount + " 項)")
+            ]));
+          }
+        }
+
+        blocks.push(sectionBlock(
+          "2 · 貼回 AI 回覆，自動檢查安全上限",
+          res ? el("button", { type: "button", class: "ap-sec-action", onClick: function () { state.sheet = "coach_samples"; render(); } }, "換個範例") : null,
+          el("div", { class: "ap-group" }, step2Rows)
+        ));
+
+        // Gate Preferences
+        blocks.push(sectionBlock("訓練偏好", null, el("div", { class: "ap-group" }, [
+          el("details", { class: "ap-details" }, [
+            el("summary", { class: "ap-row" }, [
+              el("span", { class: "ap-row-title", text: "週末固定河濱路線" }),
+              el("span", { class: "ap-row-trail" }, [
+                el("span", { style: "font-size:14px;color:var(--muted-foreground);", text: activeGateName() }),
+                el("span", { class: "ap-chev" }, icon("chevronDown", 17))
+              ])
+            ]),
+            el("div", null, RAW_STATE.park_gates.map(function (g) {
+              var act = state.selectedGate === g.id;
+              return el("button", {
+                type: "button", class: "ap-row ap-hairline", "aria-pressed": act ? "true" : "false",
+                onClick: function () { state.selectedGate = g.id; showToast("週末固定路線已改為" + g.short); }
+              }, [
+                el("span", { class: "ap-row-title", style: "font-size:14px;", text: g.label }),
+                act ? el("span", { class: "t-primary" }, icon("check", 17)) : null
+              ]);
+            }))
+          ])
+        ]), "僅用於抓取河濱天氣與固定路線比對，不會記錄你的住家地址。"));
+
+        return el("div", { class: "ap-stack" }, blocks);
+      }
+
+      // ===== Compact Sync Bar =====
+      function renderSyncBar() {
+        if (!state.syncCmd && !state.copyFallbackText) return null;
+        return el("div", { class: "ap-sync-bar" }, [
+          el("div", { style: "min-width:0;" }, [
+            el("div", { class: "t-primary", style: "font-size:13px;font-weight:650;", text: "紀錄已暫存" }),
+            el("div", { class: "ap-row-sub", text: "複製後貼回對話送出即可存檔" })
+          ]),
+          el("div", { style: "display:flex;gap:6px;flex-shrink:0;" }, [
+            el("button", { type: "button", class: "ap-btn ap-btn-plain", onClick: function () { state.sheet = "sync"; render(); } }, "檢視"),
+            el("button", { type: "button", class: "ap-btn ap-btn-tinted", style: "min-height:44px;padding:0 14px;", onClick: function () { copyText(state.syncCmd || state.copyFallbackText, "存檔訊息"); } }, "複製")
+          ])
+        ]);
+      }
+
+      // ===== Bottom Sheet / Dialog =====
+      function renderSwitchRow(title, desc, isOn, onToggle) {
+        return el("button", { type: "button", role: "switch", class: "ap-row", "aria-checked": isOn ? "true" : "false", onClick: onToggle }, [
+          el("div", { class: "ap-row-text" }, [
+            el("span", { class: "ap-row-title ap-row-title-bold", style: "font-size:14px;", text: title }),
+            el("span", { class: "ap-row-sub", text: desc })
+          ]),
+          el("span", { class: "ap-switch-track", "aria-hidden": "true" }, [el("span", { class: "ap-switch-knob" })])
+        ]);
+      }
+
+      function renderSheet(animate) {
+        if (!state.sheet) return null;
+        var title = "", content = [], footer = null;
+
+        if (state.sheet === "demo") {
+          title = "切換體驗情境";
+          content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;", text: "選擇一個常見的跑步日常，快速試用對應畫面。" }));
+          content.push(el("div", { class: "ap-group" }, SCENARIOS.map(function (sc, idx) {
+            var act = state.scenario === sc.id;
+            return el("button", { type: "button", class: "ap-row" + (idx > 0 ? " ap-hairline" : ""), "aria-pressed": act ? "true" : "false", onClick: function () { applyScenario(sc.id); } }, [
+              el("div", { class: "ap-row-text" }, [
+                el("span", { class: "ap-row-title ap-row-title-bold tabular", text: sc.num + " · " + sc.title }),
+                el("span", { class: "ap-row-sub", text: sc.desc })
+              ]),
+              act ? el("span", { class: "t-primary" }, icon("check", 18)) : el("span", { class: "ap-chev" }, icon("chevronRight", 16))
+            ]);
+          })));
+        } else if (state.sheet === "flex") {
+          title = "今天加班？彈性調整課表";
+          var opts = [];
+          if (state.overtimeMode !== "full") {
+            opts.push({ t: "恢復 45 分鐘原課表", d: "今天有空檔，照原本的輕鬆心率區間跑", act: function () { state.overtimeMode = "full"; state.sheet = null; emitSync("恢復原課表", { date: "2027-04-08", plan_mode: "full" }); showToast("已恢復 45 分鐘原課表"); } });
+          }
+          opts.push(
+            { t: "改成 20 分鐘保鏈慢跑", d: "超慢跑 20 分鐘維持習慣，不算缺課", act: function () { state.overtimeMode = "floor_20m"; state.sheet = null; emitSync("改20分保鏈", { date: "2027-04-08", plan_mode: "floor_20m" }); showToast("已改為 20 分鐘保鏈慢跑"); } },
+            { t: "改排到週五晚（已阻擋）", d: "避免連兩天跑步，影響週六河濱長跑狀態", lock: true, act: function () { showToast("週五緊鄰週六河濱長跑，不建議連跑兩天"); } },
+            { t: "本週缺 ≥ 2 堂，直接放棄補課", d: "週六長跑上限鎖在 10.0 km，不硬追欠下的里程", act: function () { state.overtimeMode = "rebalance"; state.sheet = null; emitSync("本週重平衡", { week: "2027-W14", plan_mode: "rebalance", outdoor_cap_km: 10.0, no_makeup_runs: true }); showToast("已鎖定週六上限 10.0 km，不補課"); } }
+          );
+          content.push(el("div", { class: "ap-group" }, opts.map(function (o, idx) {
+            return el("button", { type: "button", class: "ap-row" + (idx > 0 ? " ap-hairline" : ""), style: o.lock ? "opacity:0.65;" : "", onClick: o.act }, [
+              el("div", { class: "ap-row-text" }, [
+                el("span", { class: "ap-row-title ap-row-title-bold", text: o.t }),
+                el("span", { class: "ap-row-sub", text: o.d })
+              ]),
+              o.lock ? el("span", { class: "t-warning" }, icon("lock", 17)) : el("span", { class: "ap-chev" }, icon("chevronRight", 16))
+            ]);
+          })));
+        } else if (state.sheet === "manual") {
+          title = "沒戴錶？手動補登";
+          content.push(el("div", { class: "ap-group ap-pad" }, [
+            el("div", { class: "ap-row-sub", style: "margin-bottom:12px;", text: "記下大約時間就好。這筆紀錄會計入每週跑量與維持率，不會干擾你的配速與心率趨勢。" }),
+            segmented("ap-seg-2", [
+              { label: "室內跑", active: state.manualTrack === "treadmill", onClick: function () { state.manualTrack = "treadmill"; render(); } },
+              { label: "其他外跑", active: state.manualTrack === "outdoor_other", onClick: function () { state.manualTrack = "outdoor_other"; render(); } }
+            ]),
+            el("div", { class: "ap-stepper ap-mt-14" }, [
+              el("button", { type: "button", class: "ap-step-btn tabular", "aria-label": "減少 5 分鐘", onClick: function () { state.manualDuration = Math.max(10, state.manualDuration - 5); render(); } }, "−5"),
+              el("div", { class: "ap-step-val tabular", text: state.manualDuration + " 分鐘" }),
+              el("button", { type: "button", class: "ap-step-btn tabular", "aria-label": "增加 5 分鐘", onClick: function () { state.manualDuration = Math.min(180, state.manualDuration + 5); render(); } }, "+5")
+            ])
+          ]));
+          footer = el("button", {
+            type: "button", class: "ap-btn ap-btn-prominent ap-btn-full",
+            onClick: function () {
+              var isOut = state.manualTrack === "outdoor_other";
+              state.activities.unshift({
+                id: "act-man-" + Date.now(),
+                date: "4/8（四）· 手動補登",
+                track: isOut ? "outdoor" : "treadmill",
+                title: isOut ? "其他外跑（手動補登）" : "室內跑（手動補登）",
+                duration_min: state.manualDuration,
+                distance_km: null,
+                pace: isOut ? "僅計時長" : null,
+                avg_hr: null,
+                btrimp_eq: Math.round(state.manualDuration * 1.1 * 10) / 10,
+                talk_test: "體感自填",
+                leg_strength: false,
+                note: "手動補登 · 計入跑次與總時間，不干擾配速趨勢"
+              });
+              state.addedMinutesWeek += state.manualDuration; state.addedRunsWeek += 1;
+              emitSync("手動補登" + state.manualDuration + "分", { source: "manual_no_watch", track: state.manualTrack, duration_min: state.manualDuration });
+              state.sheet = null; showToast("已補登並加入 Log");
+            }
+          }, "建立補登並加入 Log");
+        } else if (state.sheet === "activity") {
+          var act = state.activities.filter(function (x) { return x.id === state.activeActivityId; })[0];
+          title = act ? act.title : "訓練明細";
+          if (act) {
+            var actRows = [el("div", { class: "ap-row tabular" }, [el("span", { class: "ap-row-sub", text: act.date }), el("span", { class: "ap-row-val", text: act.track === "outdoor" && act.distance_km ? act.distance_km.toFixed(1) + " km" : act.duration_min + " 分" })])];
+            if (act.track === "outdoor") {
+              actRows.push(el("div", { class: "ap-kpi-grid ap-hairline tabular" }, [
+                { k: "均速", v: act.pace || "僅計時長" },
+                { k: "心率", v: act.avg_hr ? act.avg_hr + " bpm" : "—" },
+                { k: "心率漂移", v: act.pa_hr ? act.pa_hr + "%" : "—" },
+                { k: "心肺負荷", v: act.btrimp_eq ? Math.round(act.btrimp_eq) + "" : "—" }
+              ].map(function (m) { return el("div", { class: "ap-kpi-cell" }, [el("div", { class: "ap-kpi-label", text: m.k }), el("div", { class: "ap-kpi-val", style: "font-size:19px;", text: m.v })]); })));
+            } else if (act.track === "treadmill") {
+              actRows.push(el("div", { class: "ap-kpi-3 ap-hairline tabular" }, [
+                { k: "跑步時間", v: act.duration_min + " 分" },
+                { k: "平均心率", v: act.avg_hr ? act.avg_hr + " bpm" : "—" },
+                { k: "心肺負荷", v: act.btrimp_eq ? Math.round(act.btrimp_eq) + "" : "—" }
+              ].map(function (m) { return el("div", { class: "ap-kpi-cell" }, [el("div", { class: "ap-kpi-label", text: m.k }), el("div", { class: "ap-kpi-val", style: "font-size:18px;", text: m.v })]); })));
+              if (act.suppressed_km) {
+                actRows.push(el("button", { type: "button", class: "ap-row ap-hairline", onClick: function () { state.showActivitySealed = !state.showActivitySealed; render(); } }, [
+                  el("div", { class: "ap-row-lead" }, [icon("lock", 16), el("span", { class: "ap-row-sub", text: "跑步機手錶估值（不計入總里程）" })]),
+                  el("span", { class: "t-primary", style: "font-size:13px;font-weight:600;", text: state.showActivitySealed ? "收合" : "查看" })
+                ]));
+                if (state.showActivitySealed) actRows.push(el("div", { class: "ap-row ap-hairline" }, [el("span", { class: "ap-strike tabular", text: "手錶估算：" + act.suppressed_km + " km · " + act.suppressed_pace })]));
+              }
+            }
+            if (act.talk_test) actRows.push(el("div", { class: "ap-row ap-hairline" }, [el("span", { class: "ap-row-sub", text: "講話測試：" + act.talk_test + " · 護腿肌力：" + (act.leg_strength ? "已完成" : "未記錄") })]));
+            actRows.push(el("div", { class: "ap-pad ap-hairline" }, [el("span", { class: "ap-row-sub", text: act.note || "" })]));
+            content.push(el("div", { class: "ap-group" }, actRows));
+            footer = el("button", {
+              type: "button", class: "ap-btn ap-btn-plain ap-btn-plain-danger ap-btn-full",
+              onClick: function () { deleteActivityById(act.id); }
+            }, "刪除此筆紀錄");
+          }
+        } else if (state.sheet === "metrics") {
+          title = "編輯顯示指標";
+          function toggleMetric(m) {
+            state.visibleMetrics[m.id] = !state.visibleMetrics[m.id];
+            if (!state.visibleMetrics[m.id] && state.activeMetricId === m.id) {
+              var nextEnabled = PROGRESS_METRICS.filter(function (x) {
+                return x.cat === state.progressCat && state.visibleMetrics[x.id];
+              })[0];
+              if (nextEnabled) state.activeMetricId = nextEnabled.id;
+            }
+            render();
+          }
+          content.push(sectionBlock("訓練進步指標", null, el("div", { class: "ap-group" }, PROGRESS_METRICS.filter(function (m) { return m.cat === "fitness"; }).map(function (m, idx) {
+            return el("div", { class: idx > 0 ? "ap-hairline" : "" }, [renderSwitchRow(m.title, m.val + " · " + m.sub, !!state.visibleMetrics[m.id], function () { toggleMetric(m); })]);
+          }))));
+          content.push(sectionBlock("身體恢復指標", null, el("div", { class: "ap-group" }, PROGRESS_METRICS.filter(function (m) { return m.cat === "recovery"; }).map(function (m, idx) {
+            return el("div", { class: idx > 0 ? "ap-hairline" : "" }, [renderSwitchRow(m.title, m.val + " · " + m.sub, !!state.visibleMetrics[m.id], function () { toggleMetric(m); })]);
+          }))));
+          footer = el("button", {
+            type: "button", class: "ap-btn ap-btn-neutral ap-btn-full",
+            onClick: function () {
+              state.visibleMetrics = defaultVisibleMetrics();
+              state.lastFitnessMetric = "ef";
+              state.lastRecoveryMetric = "plantar";
+              state.activeMetricId = state.progressCat === "fitness" ? "ef" : "plantar";
+              showToast("已恢復預設指標組合");
+            }
+          }, "恢復預設組合");
+        } else if (state.sheet === "rationale") {
+          title = "為什麼預設看這些指標？";
+          content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;", text: "單次配速易受氣溫與疲勞影響，因此拆成「訓練進步」與「身體恢復」兩組插槽，指標隨時可增減替換。" }));
+          content.push(el("div", { class: "ap-group" }, RAW_STATE.progress_rationale.map(function (r, idx) {
+            return el("div", { class: "ap-row" + (idx > 0 ? " ap-hairline" : ""), style: "align-items:flex-start;" }, [
+              el("div", { class: "ap-row-text" }, [
+                el("span", { class: "ap-row-title ap-row-title-bold", style: "font-size:14px;", text: r.title }),
+                el("span", { class: "ap-row-sub", text: r.why })
+              ]),
+              el("span", { class: "t-muted", style: "font-size:12px;font-weight:600;padding-top:2px;flex-shrink:0;", text: r.key })
+            ]);
+          })));
+          content.push(el("div", { class: "ap-group ap-pad" }, [
+            el("div", { class: "ap-row-sub", style: "line-height:1.55;", text: "後段觸地時間 (GCT)、長期訓練負荷 (CTL)、夜間 HRV 與傳統負荷比 (ACWR) 都已預留插槽，可在「編輯指標」自由開啟；ACWR 依 Frandsen et al. (2025) 預設隱藏、不亮紅燈。" })
+          ]));
+          footer = el("button", { type: "button", class: "ap-btn ap-btn-tinted ap-btn-full", onClick: function () { state.sheet = "metrics"; render(); } }, "前往編輯顯示指標");
+        } else if (state.sheet === "cycle") {
+          title = "52 週賽程進度";
+          var selWk = RAW_STATE.weeks_14.filter(function (x) { return x.id === state.selectedWeekId; })[0] || RAW_STATE.weeks_14[RAW_STATE.weeks_14.length - 1];
+          content.push(el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-row tabular" }, [
+              el("div", { class: "ap-row-text" }, [
+                el("span", { class: "ap-row-title ap-row-title-bold", text: "第 14 / 52 週 · 基礎期" }),
+                el("span", { class: "ap-row-sub", text: "距 12/19 台北馬還有 36 週 · 每 4 週減量 -25%" })
+              ])
+            ])
+          ]));
+          content.push(el("div", { class: "ap-group" }, [
+            el("div", { class: "ap-rail" }, RAW_STATE.weeks_14.map(function (wk) {
+              var sel = state.selectedWeekId === wk.id;
+              return el("button", {
+                type: "button", class: "ap-wk-pill tabular" + (wk.type === "deload" ? " ap-wk-deload" : ""),
+                "aria-pressed": sel ? "true" : "false",
+                onClick: function () { state.selectedWeekId = wk.id; render(); }
+              }, [
+                el("span", { style: "font-size:13px;font-weight:650;color:var(--foreground);", text: wk.id.slice(5) }),
+                el("span", { style: "font-size:12px;color:var(--muted-foreground);", text: wk.type === "deload" ? "減量" : wk.done + "/" + wk.plan }),
+                el("span", { style: "font-size:12px;font-weight:600;color:" + (wk.plantar_note ? "var(--warning)" : "var(--muted-foreground)") + ";", text: wk.outdoor_km + "K" })
+              ]);
+            })),
+            el("div", { class: "ap-row ap-hairline tabular" }, [
+              el("span", { class: "ap-row-sub", style: "color:var(--foreground);", text: selWk.id.slice(5) + " · " + (selWk.type === "deload" ? "減量週 -25%" : "增量週") + " · " + selWk.done + "/" + selWk.plan + " 跑 · 護腿 " + selWk.strength + "/2 · 河濱 " + selWk.outdoor_km + " km" + (selWk.plantar_note ? " · " + selWk.plantar_note : "") })
+            ])
+          ]));
+          content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;line-height:1.5;", text: "第 50 週（12/19）為台北馬比賽日，第 51–52 週為賽後恢復；「第 14 週」僅為示範快照所在週次，並非特殊檢查點。" }));
+        } else if (state.sheet === "coach_samples") {
+          title = "載入模擬 AI 回覆試玩";
+          content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;", text: "選一個範例回覆，體驗系統怎麼把關安全上限。" }));
+          content.push(el("div", { class: "ap-group" }, [
+            { key: "safe", t: "範例 A · 合理的保守微調", d: "下週維持 11.0 km、減量週平日降為 35 分（全數通過）" },
+            { key: "spike", t: "範例 B · AI 亂加量（+4 km 越界）", d: "想把下週長跑拉到 16.0 km，看系統攔截並改回 12.0 km" },
+            { key: "malformed", t: "範例 C · 回覆格式不完整", d: "模擬 AI 一次給兩版格式，看系統拒收並提供提醒詞" }
+          ].map(function (ex, idx) {
+            return el("button", { type: "button", class: "ap-row" + (idx > 0 ? " ap-hairline" : ""), onClick: function () { state.coachInput = MOCK_AI_REPLIES[ex.key]; state.coachApplied = false; parseCoachInput(); state.sheet = null; showToast("已載入" + ex.t.split(" · ")[0] + "並完成檢查"); } }, [
+              el("div", { class: "ap-row-text" }, [
+                el("span", { class: "ap-row-title ap-row-title-bold", text: ex.t }),
+                el("span", { class: "ap-row-sub", text: ex.d })
+              ]),
+              el("span", { class: "ap-chev" }, icon("chevronRight", 16))
+            ]);
+          })));
+        } else if (state.sheet === "evidence") {
+          var info = RAW_STATE.evidence_cards[state.activeEvidenceKey] || RAW_STATE.evidence_cards.plantar_p0;
+          title = info.title;
+          content.push(el("div", { class: "ap-group ap-pad" }, [
+            el("div", { class: "t-primary", style: "font-size:13px;font-weight:600;", text: info.tier }),
+            el("div", { class: "ap-row-sub ap-mt-8", text: info.citation }),
+            el("p", { style: "margin:10px 0 0;font-size:14px;line-height:1.65;color:var(--foreground);", text: info.body })
+          ]));
+        } else if (state.sheet === "sync") {
+          title = "複製紀錄以存檔";
+          var cmdText = state.syncCmd || state.copyFallbackText;
+          var fb = el("textarea", { class: "ap-textarea", readonly: true });
+          fb.value = cmdText;
+          fb.addEventListener("focus", function () { fb.select(); });
+          content.push(el("div", { class: "ap-group ap-pad" }, [
+            el("div", { class: "ap-row-sub", style: "margin-bottom:10px;", text: "目前變更尚未保存，點下方「複製」貼回 Antigravity 對話送出，即可幫你存檔。" }),
+            fb
+          ]));
+          footer = el("button", { type: "button", class: "ap-btn ap-btn-prominent ap-btn-full", onClick: function () { copyText(cmdText, "存檔訊息"); } }, [icon("copy", 17), el("span", { text: "複製存檔訊息" })]);
+        }
+
+        var sheetKids = [
+          el("div", { class: "ap-grabber" }),
+          el("div", { class: "ap-sheet-head" }, [
+            el("h2", { class: "ap-sheet-title", text: title }),
+            el("button", { type: "button", class: "ap-icon-btn ap-icon-close", "aria-label": "關閉視窗", onClick: function () { state.sheet = null; render(); } }, icon("close", 18))
+          ]),
+          el("div", { class: "ap-sheet-body" }, content)
+        ];
+        if (footer) sheetKids.push(el("div", { class: "ap-sheet-foot" }, footer));
+
+        var overlay = el("div", {
+          class: "ap-backdrop" + (animate ? " ap-backdrop-enter" : ""),
+          onClick: function (ev) { if (ev.target === overlay) { state.sheet = null; render(); } }
+        }, [
+          el("div", { class: "ap-sheet" + (animate ? " ap-sheet-enter" : ""), role: "dialog", "aria-modal": "true", "aria-label": title }, sheetKids)
+        ]);
+        return overlay;
+      }
+
+      // ===== Persistent Slot Atomic Render Loop (Zero Jitter) =====
+      var sidebarSlot = document.getElementById("rf-sidebar-slot");
+      var headerSlot = document.getElementById("rf-header-slot");
+      var mainSlot = document.getElementById("rf-main-slot");
+      var navSlot = document.getElementById("rf-nav-slot");
+      var toastSlot = document.getElementById("rf-toast-slot");
+      var sheetSlot = document.getElementById("rf-sheet-slot");
+
+      function render(opts) {
+        var oldRail = sheetSlot.querySelector(".ap-rail");
+        var railScroll = oldRail ? oldRail.scrollLeft : 0;
+        var oldSheetBody = sheetSlot.querySelector(".ap-sheet-body");
+        var sheetScroll = oldSheetBody ? oldSheetBody.scrollTop : 0;
+
+        sidebarSlot.replaceChildren(renderSidebar());
+        headerSlot.replaceChildren(renderMobileTopbar());
+
+        var mainChildren = [];
+        if (state.tab === "today") mainChildren.push(renderTodayTab());
+        else if (state.tab === "log") mainChildren.push(renderLogTab());
+        else if (state.tab === "progress") mainChildren.push(renderProgressTab());
+        else mainChildren.push(renderCoachTab());
+
+        var sb = renderSyncBar();
+        if (sb) mainChildren.push(sb);
+        mainSlot.replaceChildren.apply(mainSlot, mainChildren);
+        state._lastTab = state.tab;
+
+        navSlot.replaceChildren(renderMobileTabbar());
+        if (state.toast) toastSlot.replaceChildren(el("div", { class: "ap-toast", role: "status", text: state.toast }));
+        else toastSlot.replaceChildren();
+
+        var animateSheet = state.sheet !== prevSheet;
+        var sheetNode = renderSheet(animateSheet);
+        if (sheetNode) {
+          sheetSlot.replaceChildren(sheetNode);
+          var newRail = sheetSlot.querySelector(".ap-rail");
+          if (newRail) {
+            if (animateSheet && state.sheet === "cycle") newRail.scrollLeft = newRail.scrollWidth;
+            else if (railScroll > 0) newRail.scrollLeft = railScroll;
+          }
+          if (!animateSheet && sheetScroll > 0) {
+            var nsb = sheetSlot.querySelector(".ap-sheet-body");
+            if (nsb) nsb.scrollTop = sheetScroll;
+          }
+        } else {
+          sheetSlot.replaceChildren();
+        }
+        prevSheet = state.sheet;
+
+        if (opts && opts.scrollTop) window.scrollTo(0, 0);
+      }
+
+      document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && state.sheet) { state.sheet = null; render(); } });
+
+      var lastVw = window.innerWidth || 0, resizeTimer = null;
+      window.addEventListener("resize", function () {
+        if (Math.abs((window.innerWidth || 0) - lastVw) < 16) return;
+        lastVw = window.innerWidth || 0;
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () { render(); }, 100);
+      });
+
+      window.addEventListener("themechange", function () { render(); });
+      render();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+schema_version: 1
+updated_at: "2026-12-24"
+
+evidence_cards:
+  plantar_p0:
+    title: "為什麼要記錄晨起第一步足底痛？"
+    tier: "Tier 3–4 臨床復健共識"
+    citation: "Rathleff et al. (2015) / 臨床負荷管理指引"
+    body: "足底筋膜炎常在熱身後暫時感覺不到痛，跑步當下容易低估傷勢。因此系統只看起床下床第一步的感受：達 2–3 分立即暫停跑步並改做護腳；達 4 分以上啟動停跑保護，直到連續 7 天維持 1 分以下才恢復。"
+  general_recovery:
+    title: "無特定舊傷跑者怎麼判斷恢復？"
+    tier: "Tier 2 個人基準監測原則"
+    citation: "Plews et al. (2013); Saw et al. (2016)"
+    body: "沒有足底筋膜炎等慢性舊傷時，不需使用高敏感的 2 分停跑門檻。改以靜止心率 (RHR)、夜間 HRV 個人 60 天區間與晨起下肢痠痛 (0–10 分) 綜合判斷：痠痛 ≥4 分提醒降階，出現單點尖銳痛或 ≥6 分才暫停跑步觀察。"
+  l30_lock:
+    title: "單次長跑安全上限（近 30 天最長 +10% / +2 km）"
+    tier: "Tier 1 前瞻性大樣本佇列"
+    citation: "Frandsen et al. (2025), BJSM 59(17):1203–1210"
+    body: "追蹤 5,205 名 Garmin 跑者、58.8 萬筆紀錄後發現：傳統週跑量 10% 規則與 ACWR 都無法顯著預測受傷。真正的風險是「單次突然跑太長」，超過近 30 天最長距離 10% 時受傷風險會上升 64%。因此系統在 +10% 提醒你守量，在 +2 km 設硬上限。"
+  durability_heat:
+    title: "同心率配速 (EF)、後半段漂移與濕熱修正"
+    tier: "Tier 1–2 (Durability) / Tier 3–4 (濕熱係數 ±3%)"
+    citation: "Jones & Kirby (2025) PMC11872681; Smyth (2022); Hadley (2013)"
+    body: "EF 是「穩態均速 ÷ 穩態平均心率」，數字越高代表同樣心跳能跑越快；後半段漂移小於 5% 代表續航力穩固。台北夏天高溫高濕會自然拉高心率，所以預設保留原始數據，點擊圖表右上角「扣濕熱」可看等效配速（換算誤差約 ±3%，僅供輔助對照）。"
+  btrimp_eq:
+    title: "心肺負荷怎麼同時計算室內與戶外？"
+    tier: "Tier 2 經典生理負荷模型"
+    citation: "Banister (1991); Foster et al. (2001)"
+    body: "心肺負荷只看有效心率區間與時間，完全不依賴誤差大的跑步機距離或配速，因此平日室內跑與週末河濱長跑可以公平地加總在一起。如果腕式心率疑似失真，會改用你的講話體感估算。"
+  no_makeup:
+    title: "為什麼加班缺課禁止在週末補跑？"
+    tier: "Tier 3–4 教練實務共識"
+    citation: "Daniels / Pfitzinger 週期負荷原則"
+    body: "上班族缺課最容易受傷的原因不是少練，而是在週末一次硬吞欠下的公里數。單週缺課達 2 堂以上，系統會自動鎖住週末長跑上限，讓這週平安結束、下週重新開始。"
+  progress_four:
+    title: "為什麼同時看這 4 項指標，而不只看配速？"
+    tier: "Tier 1–2 多維指標整合"
+    citation: "Smyth (2022); Plews (2013); Jones & Kirby (2025)"
+    body: "單次配速會受天氣、熬夜與壓力影響，且 Garmin 開放資料已不再提供專有 VO2Max。同時追蹤「同心率配速、後半段心率漂移、靜止心率、後段觸地時間變化」，才能判斷體能是不是真的變強。"
+  dual_track_volume:
+    title: "為什麼跑步機不算公里數？"
+    tier: "系統資料準確性原則"
+    citation: "Garmin FR 965 室內加速度計誤差控管"
+    body: "手錶在室內跑步機估算的距離通常會偏差 ±10–20%，混進總里程會誤導進步曲線與防傷護欄。因此「總跑步時間」完整合併室內與戶外，「戶外 GPS 距離」則嚴格只加總戶外跑步。"
+  acwr_note:
+    title: "為什麼傳統 ACWR 預設隱藏、不亮紅燈？"
+    tier: "Tier 1 大樣本實證修訂"
+    citation: "Frandsen et al. (2025), BJSM 59(17):1203–1210"
+    body: "過去常用的急性／慢性負荷比 (ACWR) 在 2025 年 5,205 名 Garmin 跑者研究中被證實無法顯著預測過度使用傷病。因此系統預設隱藏，你仍可在「編輯指標」開啟作為傳統參考。"
+
+progress_rationale:
+  - key: "EF"
+    title: "同心率配速"
+    why: "固定在河濱平路看同樣心率能跑多快，不會被硬撐高心率騙了。"
+  - key: "Pa:Hr"
+    title: "後半段心率穩定度"
+    why: "半馬後半段最容易掉速；漂移小於 5% 代表續航力穩固。"
+  - key: "RHR/HRV"
+    title: "靜止心率與恢復"
+    why: "搭配個人近 60 天正常區間，確認身體有沒有消化訓練量。"
+  - key: "GCT"
+    title: "後段觸地時間變化"
+    why: "手錶原生感測；後段越接近 0 ms 代表小腿越不容易垮掉。"
+
+micro_lessons:
+  - id: "durability"
+    tag: "後半段穩定"
+    title: "後半段不掉速代表什麼？"
+    tier: "Tier 1–2"
+    source: "Jones & Kirby (2025), PMC11872681"
+    triggers:
+      - "DURABILITY_SOLID"
+      - "HEAT_RISK_HIGH"
+    summary: "後半段心率漂移小於 5%，代表你的有氧基礎能穩定撐住長時間配速不崩盤。"
+    action: "接下來 2–3 週維持類似距離鞏固就好，不急著拉快速度；記得把補水習慣帶進更長的距離。"
+  - id: "frandsen"
+    tag: "防傷重點"
+    title: "為什麼單次突然跑太長最容易受傷？"
+    tier: "Tier 1"
+    source: "Frandsen et al. (2025), BJSM 59(17):1203–1210"
+    triggers:
+      - "L30_YELLOW"
+      - "L30_RED"
+    summary: "58.8 萬筆真實跑步紀錄顯示：每週總跑量增減和受傷關聯不明顯，但只要單次距離超過「近 30 天最長」的 +10%，受傷風險立刻上升 64%。"
+    action: "接近 +10% 時建議守量並落實每週 2 次護腿肌力；超過 +2 km 則直接停在安全上限。"
+  - id: "overtime"
+    tag: "加班保鏈"
+    title: "加班只跑 20 分鐘真的有用嗎？"
+    tier: "Tier 3–4"
+    source: "週預算容錯原則 (No Makeup Runs)"
+    triggers:
+      - "WEEK_REBALANCE"
+      - "FLOOR_USED"
+    summary: "平日加班沒空跑滿 45 分鐘，切 20 分鐘超慢跑能維持習慣與腿部節奏，又不會把所有壓力壓在週末引爆舊傷。"
+    action: "當週如果缺課 2 堂以上，直接放掉欠債，下週一照常重新開始就好。"
+  - id: "recovery_baseline"
+    tag: "個人恢復"
+    title: "沒有足底筋膜炎，要怎麼看身體恢復？"
+    tier: "Tier 2"
+    source: "Plews et al. (2013); IOC (2023)"
+    triggers:
+      - "RECOVERY_YELLOW"
+      - "HRV_LOW"
+      - "RHR_ELEVATED"
+      - "LEA_RISK_YELLOW"
+    summary: "個人近 60 天的靜止心率與夜間 HRV 比單一固定數值更準確；當 HRV 掉出下緣且靜止心率升高超過 3 bpm，代表壓力還沒消化完。"
+    action: "把今天改成輕鬆有氧或提早休息，確認睡眠與碳水補充，不用硬撐強度。"

@@ -1,0 +1,355 @@
+{
+  "schema_version": 1,
+  "preset_name": "general-runner",
+  "description": "16-week general aerobic base preset using RHR + HRV + lower-limb soreness recovery gating (no chronic plantar injury assumption).",
+  "config": {
+    "schema_version": 1,
+    "hr_max": 190,
+    "easy_hr_upper": 148,
+    "sex_trimp_k": 1.92,
+    "timezone": "Asia/Taipei",
+    "preset": "general-runner",
+    "initial_l30_seed_km": 8.0,
+    "initial_hr_rest_seed": 56,
+    "symptom_watch": {
+      "mode": "general",
+      "site": "general",
+      "label": "晨起下肢痠痛／疲勞",
+      "yellow_threshold": 4,
+      "red_threshold": 6,
+      "cooldown_days": 2,
+      "cooldown_max_score": 2,
+      "sticky_hours": 48
+    },
+    "benchmark_routes": [
+      {
+        "id": "dajia",
+        "short": "大佳河濱",
+        "label": "大佳河濱公園水門（平坦好配速）",
+        "center_lat": 25.0725,
+        "center_lon": 121.539,
+        "bbox": [
+          25.066,
+          121.52,
+          25.08,
+          121.56
+        ],
+        "max_elevation_gain_m": 50
+      }
+    ],
+    "weight_goal": null
+  },
+  "cycle": {
+    "schema_version": 1,
+    "cycle_id": "2027-general-base",
+    "goal": "持續累積有氧基礎與健康跑量",
+    "race_date": null,
+    "no_makeup_runs": true,
+    "weeks": [
+      {
+        "week_id": "2027-W01",
+        "start_date": "2027-01-04",
+        "end_date": "2027-01-10",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 6.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W02",
+        "start_date": "2027-01-11",
+        "end_date": "2027-01-17",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 6.5,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W03",
+        "start_date": "2027-01-18",
+        "end_date": "2027-01-24",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 7.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W04",
+        "start_date": "2027-01-25",
+        "end_date": "2027-01-31",
+        "week_type": "deload",
+        "phase_label": "減量恢復週 (-25%)",
+        "weekday_easy_min": 35,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 5.5,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W05",
+        "start_date": "2027-02-01",
+        "end_date": "2027-02-07",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 8.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W06",
+        "start_date": "2027-02-08",
+        "end_date": "2027-02-14",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 8.5,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W07",
+        "start_date": "2027-02-15",
+        "end_date": "2027-02-21",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 9.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W08",
+        "start_date": "2027-02-22",
+        "end_date": "2027-02-28",
+        "week_type": "deload",
+        "phase_label": "減量恢復週 (-25%)",
+        "weekday_easy_min": 35,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 7.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W09",
+        "start_date": "2027-03-01",
+        "end_date": "2027-03-07",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 10.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W10",
+        "start_date": "2027-03-08",
+        "end_date": "2027-03-14",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 10.5,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W11",
+        "start_date": "2027-03-15",
+        "end_date": "2027-03-21",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 11.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W12",
+        "start_date": "2027-03-22",
+        "end_date": "2027-03-28",
+        "week_type": "deload",
+        "phase_label": "減量恢復週 (-25%)",
+        "weekday_easy_min": 35,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 8.5,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W13",
+        "start_date": "2027-03-29",
+        "end_date": "2027-04-04",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 12.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W14",
+        "start_date": "2027-04-05",
+        "end_date": "2027-04-11",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 12.5,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W15",
+        "start_date": "2027-04-12",
+        "end_date": "2027-04-18",
+        "week_type": "build",
+        "phase_label": "通用有氧累積期",
+        "weekday_easy_min": 45,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 13.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      },
+      {
+        "week_id": "2027-W16",
+        "start_date": "2027-04-19",
+        "end_date": "2027-04-25",
+        "week_type": "deload",
+        "phase_label": "減量恢復週 (-25%)",
+        "weekday_easy_min": 35,
+        "indoor_runs_target": 3,
+        "outdoor_runs_target": 1,
+        "outdoor_target_km": 10.0,
+        "strength_target": 2,
+        "preferred_days": [
+          "tue",
+          "wed",
+          "thu",
+          "sat"
+        ],
+        "is_race_week": false
+      }
+    ]
+  }
+}
