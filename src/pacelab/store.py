@@ -511,6 +511,12 @@ class FormCheckRecord(StrictModel):
 
 def find_repo_root() -> Path:
     """Locate the PaceLab package repo root containing presets/ and knowledge/."""
+    for env_name in ("PACELAB_ROOT", "PLUGIN_ROOT"):
+        env_root = os.environ.get(env_name)
+        if env_root:
+            candidate = Path(env_root).resolve()
+            if (candidate / "presets").is_dir() and (candidate / "knowledge").is_dir():
+                return candidate
     here = Path(__file__).resolve()
     for parent in here.parents:
         if (parent / "presets").is_dir() and (parent / "knowledge").is_dir():

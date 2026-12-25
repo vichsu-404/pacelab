@@ -177,6 +177,7 @@ def test_readonly_plugin_install_executes_cleanly(tmp_path: Path) -> None:
         def _run(*args: str) -> dict:
             res = subprocess.run(
                 [str(runner), *args],
+                cwd=str(tmp_path),
                 env=env,
                 capture_output=True,
                 text=True,

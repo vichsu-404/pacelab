@@ -2,6 +2,7 @@
 set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PACELAB_ROOT="${PLUGIN_ROOT}"
 export UV_PROJECT_ENVIRONMENT="${PACELAB_VENV:-${HOME}/.cache/pacelab/venv}"
 DATA_DIR="${PACELAB_DATA_DIR:-${PLUGIN_DATA:-${HOME}/.local/share/pacelab}/my-run-data}"
 
