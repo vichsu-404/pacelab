@@ -2266,18 +2266,69 @@ __PACELAB_HYDRATED_STATE__
         function applyHostContext(ctx) {
           if (!ctx || typeof ctx !== "object") return;
           var root = document.documentElement;
+          var isDark = ctx.theme === "dark";
           if (ctx.theme === "light" || ctx.theme === "dark") {
             root.classList.remove("light", "dark");
             root.classList.add(ctx.theme);
             root.setAttribute("data-theme", ctx.theme);
             root.style.colorScheme = ctx.theme;
           }
-          if (ctx.styles && ctx.styles.variables && typeof ctx.styles.variables === "object") {
-            Object.keys(ctx.styles.variables).forEach(function (k) {
-              var v = ctx.styles.variables[k];
-              if (v !== undefined && v !== null) root.style.setProperty(k, String(v));
-            });
-          }
+          var vars = (ctx.styles && ctx.styles.variables && typeof ctx.styles.variables === "object") ? ctx.styles.variables : {};
+          Object.keys(vars).forEach(function (k) {
+            var v = vars[k];
+            if (v !== undefined && v !== null) root.style.setProperty(k, String(v));
+          });
+          // Map MCP Apps standard --color-* tokens (with Apple HIG light/dark defaults) to PaceLab semantic tokens
+          var fallback = isDark ? {
+            "--background": "#000000",
+            "--card": "#1c1c1e",
+            "--sidebar": "#141416",
+            "--card-border": "#38383a",
+            "--border": "#38383a",
+            "--foreground": "#ffffff",
+            "--muted-foreground": "#98989d",
+            "--primary": "#0a84ff",
+            "--primary-foreground": "#ffffff",
+            "--success": "#30d158",
+            "--warning": "#ff9f0a",
+            "--error": "#ff453a",
+            "--chart-1": "#0a84ff",
+            "--chart-2": "#64d2ff"
+          } : {
+            "--background": "#f2f2f7",
+            "--card": "#ffffff",
+            "--sidebar": "#f2f2f7",
+            "--card-border": "#d1d1d6",
+            "--border": "#c6c6c8",
+            "--foreground": "#000000",
+            "--muted-foreground": "#6c6c70",
+            "--primary": "#007aff",
+            "--primary-foreground": "#ffffff",
+            "--success": "#34c759",
+            "--warning": "#ff9500",
+            "--error": "#ff3b30",
+            "--chart-1": "#007aff",
+            "--chart-2": "#32ade6"
+          };
+          var mcpMap = {
+            "--background": vars["--background"] || vars["--color-background-secondary"] || vars["--color-background-primary"],
+            "--card": vars["--card"] || vars["--color-background-primary"],
+            "--sidebar": vars["--sidebar"] || vars["--color-background-secondary"],
+            "--card-border": vars["--card-border"] || vars["--color-border-primary"],
+            "--border": vars["--border"] || vars["--color-border-primary"],
+            "--foreground": vars["--foreground"] || vars["--color-text-primary"],
+            "--muted-foreground": vars["--muted-foreground"] || vars["--color-text-secondary"],
+            "--primary": vars["--primary"] || vars["--color-accent-primary"] || vars["--color-text-info"],
+            "--primary-foreground": vars["--primary-foreground"] || vars["--color-text-inverse"],
+            "--success": vars["--success"] || vars["--color-text-success"],
+            "--warning": vars["--warning"] || vars["--color-text-warning"],
+            "--error": vars["--error"] || vars["--color-text-danger"],
+            "--chart-1": vars["--chart-1"] || vars["--primary"] || vars["--color-accent-primary"],
+            "--chart-2": vars["--chart-2"]
+          };
+          Object.keys(fallback).forEach(function (tok) {
+            root.style.setProperty(tok, mcpMap[tok] || fallback[tok]);
+          });
           render();
         }
 
@@ -2347,7 +2398,11 @@ __PACELAB_HYDRATED_STATE__
           }, 5000).then(function (initRes) {
             connected = true;
             hostCapabilities = (initRes && initRes.hostCapabilities) || {};
-            if (initRes && initRes.hostContext) applyHostContext(initRes.hostContext);
+            var initCtx = (initRes && initRes.hostContext) || {};
+            if (!initCtx.theme && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+              initCtx = Object.assign({}, initCtx, { theme: "dark" });
+            }
+            applyHostContext(initCtx);
             notify("ui/notifications/initialized", {});
             try {
               var lastW = 0, lastH = 0;
