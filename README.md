@@ -1,10 +1,16 @@
 # PaceLab
 
-Personal running training control plane, dual-track analytics engine, and installable **Antigravity Plugin (Extension)**.
+Personal running training control plane, dual-track analytics engine, and interactive **Antigravity MCP App Plugin (Extension)**.
 
-## Install as an Antigravity Plugin (Extension)
+## Install in Antigravity App
 
-Validate and install directly from a local folder:
+Install directly from GitHub:
+
+```bash
+agy plugin install https://github.com/vichsu-404/pacelab
+```
+
+Or validate and install from a local clone:
 
 ```bash
 agy plugin validate --strict ./pacelab
@@ -12,11 +18,7 @@ agy plugin install ./pacelab
 agy plugin list
 ```
 
-Once pushed to GitHub (`vichsu-404/pacelab`), anyone can install it with:
-
-```bash
-agy plugin install https://github.com/vichsu-404/pacelab
-```
+Once installed in **Antigravity App** (requires [`uv`](https://docs.astral.sh/uv/)), **PaceLab** appears directly under **Plugins** in the left sidebar (`global` full-page view) and can also open beside any conversation (`aux_pane` side panel). All check-ins, leg-strength taps, undo/deletes, preset switches, and route preferences persist directly to `${PLUGIN_DATA}/my-run-data` via the bundled `pacelab` MCP server (`mcp_config.json`).
 
 ### Included Slash Commands & Agent
 

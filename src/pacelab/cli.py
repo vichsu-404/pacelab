@@ -444,5 +444,14 @@ def cmd_ui(ctx: click.Context, demo: bool, output: Path, as_of: str | None, as_j
         _fail(str(exc), as_json=as_json)
 
 
+@main.command("mcp")
+@click.pass_context
+def cmd_mcp(ctx: click.Context) -> None:
+    """Run the PaceLab MCP Apps JSON-RPC 2.0 stdio server."""
+    from pacelab.mcp_server import run_mcp_stdio_server
+
+    run_mcp_stdio_server(ctx.obj["data_dir"])
+
+
 if __name__ == "__main__":
     main()

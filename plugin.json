@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "pacelab",
   "displayName": "PaceLab",
-  "version": "0.1.0",
-  "description": "Personal running training control plane with dual-track Garmin/treadmill analytics, flexible recovery gates, and AI coach compiler.",
+  "version": "0.2.0",
+  "description": "Interactive MCP App & personal running training control plane with dual-track Garmin/treadmill analytics, flexible recovery gates, and AI coach compiler.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "初始化 PaceLab 並開啟互動式訓練儀表板",

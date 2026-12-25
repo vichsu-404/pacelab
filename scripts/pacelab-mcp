@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+export PACELAB_ROOT="${PLUGIN_ROOT}"
+export UV_PROJECT_ENVIRONMENT="${PACELAB_VENV:-${HOME}/.cache/pacelab/venv}"
+
+DATA_DIR="${PACELAB_DATA_DIR:-${PLUGIN_DATA:-${HOME}/.local/share/pacelab}/my-run-data}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --data_dir=*) DATA_DIR="${1#--data_dir=}"; shift ;;
+    --data-dir=*) DATA_DIR="${1#--data-dir=}"; shift ;;
+    --data_dir|--data-dir) DATA_DIR="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+
+UV_BIN="$(command -v uv || true)"
+if [ -z "${UV_BIN}" ]; then
+  echo "uv not found in PATH (${PATH}). Install uv: https://docs.astral.sh/uv/" >&2
+  exit 1
+fi
+
+UV_FLAGS=(--quiet --project "${PLUGIN_ROOT}" --no-editable)
+if [ -f "${PLUGIN_ROOT}/uv.lock" ]; then
+  UV_FLAGS=(--frozen "${UV_FLAGS[@]}")
+fi
+
+exec "${UV_BIN}" run "${UV_FLAGS[@]}" pacelab --data-dir "${DATA_DIR}" mcp
