@@ -23,7 +23,12 @@ from pacelab.engine import (
     estimate_btrimp_from_talk_test,
     evaluate_today_decision,
 )
-from pacelab.garmin import audit_garmin_credentials, build_dedup_fingerprint
+from pacelab.garmin import (
+    GarminPersonalClient,
+    audit_garmin_credentials,
+    build_dedup_fingerprint,
+    sync_garmin_to_store,
+)
 from pacelab.store import (
     ActivityUpsert,
     DailyUpsert,
@@ -100,24 +105,46 @@ def cmd_init(ctx: click.Context, preset: str, no_git: bool, as_json: bool) -> No
 
 @main.command("sync")
 @click.option("--audit-only", is_flag=True, help="Only audit credentials & file permissions.")
+@click.option("--limit", type=click.IntRange(1, 200), default=20, show_default=True, help="Max new activities to pull.")
+@click.option("--since", "since_str", type=str, default=None, help="Optional YYYY-MM-DD start date filter.")
+@click.option("--dry-run", is_flag=True, default=False, help="Fetch and map without writing to logs.")
 @click.option("--json", "as_json", is_flag=True, default=True)
 @click.pass_context
-def cmd_sync(ctx: click.Context, audit_only: bool, as_json: bool) -> None:
-    """Audit Garmin credentials or sync recent activities/health metrics."""
+def cmd_sync(
+    ctx: click.Context,
+    audit_only: bool,
+    limit: int,
+    since_str: str | None,
+    dry_run: bool,
+    as_json: bool,
+) -> None:
+    """Audit Garmin credentials or incrementally sync recent activities."""
     audit = audit_garmin_credentials()
     if audit_only:
         _emit({"ok": audit.ok, "audit": audit.model_dump(mode="json")}, as_json=as_json)
         return
     if not audit.ok:
         _fail("Credential audit failed: " + "; ".join(audit.issues), as_json=as_json)
-    _emit(
-        {
-            "ok": True,
-            "audit": audit.model_dump(mode="json"),
-            "note": "Live Garmin sync requires `uv sync --extra garmin` and configured Personal API access.",
-        },
-        as_json=as_json,
-    )
+    try:
+        since_date = date.fromisoformat(since_str) if since_str else None
+        with GarminPersonalClient() as client:
+            summary = sync_garmin_to_store(
+                ctx.obj["data_dir"],
+                client,
+                limit=limit,
+                since_date=since_date,
+                dry_run=dry_run,
+            )
+        _emit(
+            {
+                "ok": True,
+                "audit": audit.model_dump(mode="json"),
+                "sync": summary,
+            },
+            as_json=as_json,
+        )
+    except Exception as exc:  # noqa: BLE001
+        _fail(str(exc), as_json=as_json)
 
 
 @main.group("log")

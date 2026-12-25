@@ -17,18 +17,43 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from pacelab.engine import check_benchmark_geofence, compute_heat_slowdown_pct, normalize_spm
+from pacelab.engine import (
+    check_benchmark_geofence,
+    compute_heat_slowdown_pct,
+    estimate_btrimp_from_avg_hr,
+    estimate_btrimp_from_talk_test,
+    normalize_spm,
+)
 from pacelab.store import (
+    ActivityUpsert,
+    AthleteConfig,
     BenchmarkRoute,
+    LoadSummary,
     SecretRedactor,
     SecurityError,
     WeatherSummary,
+    append_activity_event,
+    load_activities,
+    load_config,
+    local_now,
 )
 
 _SAFE_FIT_MEMBER_RE = re.compile(r"^[A-Za-z0-9._/-]+\.fit$", re.IGNORECASE)
 _SYMLINK_MODE = 0o120000
 _ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 _FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+_DEFAULT_KEY_FILENAME = "connect-personal-api-key"
+_TREADMILL_TYPE_KEYS = {"treadmill_running", "indoor_running"}
+_OUTDOOR_RUN_TYPE_KEYS = {
+    "running",
+    "trail_running",
+    "track_running",
+    "street_running",
+    "obstacle_run",
+    "ultra_run",
+    "virtual_run",
+}
+_STRENGTH_TYPE_KEYS = {"strength_training", "functional_strength_training"}
 
 
 class CredentialAudit(BaseModel):
@@ -37,6 +62,7 @@ class CredentialAudit(BaseModel):
     ok: bool
     env_key_present: bool
     env_key_masked: str | None = None
+    key_file_present: bool = False
     config_dir_exists: bool
     issues: list[str] = Field(default_factory=list)
 
@@ -59,12 +85,11 @@ def audit_garmin_credentials(
     environ = env if env is not None else os.environ
     issues: list[str] = []
 
-    raw_key = environ.get("GARMIN_PERSONAL_API_KEY", "")
+    raw_key = environ.get("GARMIN_PERSONAL_API_KEY", "").strip()
     key_present = bool(raw_key)
     key_masked = SecretRedactor.mask(raw_key) if key_present else None
-    if not key_present:
-        issues.append("Missing GARMIN_PERSONAL_API_KEY environment variable.")
 
+    key_file_present = False
     dir_exists = cfg_dir.exists() or cfg_dir.is_symlink()
     if dir_exists:
         if cfg_dir.is_symlink():
@@ -82,11 +107,24 @@ def audit_garmin_credentials(
                         issues.append(
                             f"Config file permissions too open ({child.name}: {oct(fmode)}); require 0600."
                         )
+                    if child.name == _DEFAULT_KEY_FILENAME:
+                        try:
+                            if child.read_text(encoding="utf-8").strip():
+                                key_file_present = True
+                        except OSError:
+                            issues.append(f"Unable to read key file: {child.name}")
+
+    if not key_present and not key_file_present:
+        issues.append(
+            "Missing Garmin Personal API key: set GARMIN_PERSONAL_API_KEY or create "
+            f"{cfg_dir / _DEFAULT_KEY_FILENAME} (mode 0600)."
+        )
 
     return CredentialAudit(
         ok=(len(issues) == 0),
         env_key_present=key_present,
         env_key_masked=key_masked,
+        key_file_present=key_file_present,
         config_dir_exists=dir_exists,
         issues=issues,
     )
@@ -366,6 +404,48 @@ class OpenMeteoClient:
         return self._weighted_summary(fc_data.get("hourly") or {}, start_dt, end_dt, provisional=True)
 
 
+def _extract_activity_id(raw: Mapping[str, Any]) -> str | None:
+    val = raw.get("activityId")
+    if val is None:
+        val = raw.get("activity_id")
+    if val is None:
+        return None
+    text = str(val).strip()
+    return text or None
+
+
+def _extract_type_key(raw: Mapping[str, Any]) -> str:
+    atype = raw.get("activityType")
+    if isinstance(atype, Mapping):
+        key = atype.get("typeKey") or atype.get("type_key") or ""
+        return str(key).strip().lower()
+    if isinstance(atype, str):
+        return atype.strip().lower()
+    return str(raw.get("activityTypeKey") or "").strip().lower()
+
+
+def _parse_garmin_date(raw: Mapping[str, Any], fallback_date: date) -> tuple[date, str]:
+    for field in ("startTimeLocal", "startTimeGMT", "start_time_local", "beginTimestamp"):
+        val = raw.get(field)
+        if not val:
+            continue
+        if isinstance(val, (int, float)):
+            ts = float(val) / 1000.0 if float(val) > 1e11 else float(val)
+            dt = datetime.fromtimestamp(ts)
+            return dt.date(), dt.isoformat()
+        text = str(val).strip()
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00").replace(" ", "T"))
+            return dt.date(), dt.isoformat()
+        except ValueError:
+            if len(text) >= 10:
+                try:
+                    return date.fromisoformat(text[:10]), text
+                except ValueError:
+                    continue
+    return fallback_date, fallback_date.isoformat()
+
+
 class GarminPersonalClient:
     """Thin wrapper around garmin-connect-personal-api-python with 401 refresh and backoff."""
 
@@ -374,24 +454,71 @@ class GarminPersonalClient:
         api_client: Any | None = None,
         refresh_token_fn: Callable[[], None] | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
+        *,
+        authenticator: Any | None = None,
+        api_key: str | None = None,
+        key_file: str | Path | None = None,
+        bearer_token_cache_file: str | Path | None = None,
+        timeout: float = 30.0,
     ) -> None:
         self._api = api_client
+        self._authenticator = authenticator
+        self._api_key = api_key
+        self._key_file = key_file
+        self._bearer_token_cache_file = bearer_token_cache_file
+        self._timeout = timeout
+        self._resolved_api_key: str | None = None
         self._refresh_fn = refresh_token_fn
         self._sleep = sleep_fn
+        self._owns_api = api_client is None
+        self._owns_authenticator = authenticator is None
+
+    def close(self) -> None:
+        """Close owned underlying HTTP sessions."""
+        if self._owns_api and self._api is not None and hasattr(self._api, "close"):
+            self._api.close()
+        if self._owns_authenticator and self._authenticator is not None and hasattr(self._authenticator, "close"):
+            self._authenticator.close()
+
+    def __enter__(self) -> GarminPersonalClient:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
 
     def _ensure_api(self) -> Any:
         if self._api is not None:
             return self._api
         try:
-            import garmin_connect_personal_api as gc  # type: ignore[import-not-found]
+            import garmin_personal_api as gpa
         except ImportError as exc:
             raise RuntimeError(
                 "Optional dependency missing. Install with `uv sync --extra garmin`."
             ) from exc
-        api_key = os.environ.get("GARMIN_PERSONAL_API_KEY", "")
-        if not api_key:
-            raise SecurityError("GARMIN_PERSONAL_API_KEY is not set.")
-        self._api = gc.Client(api_key=api_key)
+
+        try:
+            key = gpa.resolve_api_key(api_key=self._api_key, key_file=self._key_file)
+        except gpa.GarminPersonalApiError as exc:
+            raise SecurityError(str(exc)) from exc
+
+        self._resolved_api_key = key
+        if self._authenticator is None:
+            auth_kwargs: dict[str, Any] = {"timeout": self._timeout}
+            if self._bearer_token_cache_file is not None:
+                auth_kwargs["bearer_token_cache_file"] = self._bearer_token_cache_file
+            self._authenticator = gpa.PersonalApiAuthenticator(**auth_kwargs)
+
+        token = self._authenticator.obtain_token(key)
+        self._api = gpa.GarminPersonalApiClient(token.access_token, timeout=self._timeout)
+
+        if self._refresh_fn is None:
+            def _auto_refresh() -> None:
+                assert self._authenticator is not None and self._resolved_api_key is not None
+                refreshed = self._authenticator.obtain_token(self._resolved_api_key, force_refresh=True)
+                self._api.update_bearer_token(refreshed.access_token)
+
+            self._refresh_fn = _auto_refresh
+
         return self._api
 
     def call_with_retry(self, fn: Callable[[Any], Any], max_retries: int = 3) -> Any:
@@ -414,15 +541,288 @@ class GarminPersonalClient:
                     continue
                 raise
 
-    def fetch_recent_activities(self, limit: int = 50) -> list[dict[str, Any]]:
-        return self.call_with_retry(lambda api: api.get_activities(limit=limit))
+    def fetch_recent_activities(
+        self,
+        limit: int = 50,
+        *,
+        start: int = 0,
+        start_date: date | str | None = None,
+        end_date: date | str | None = None,
+        activity_type: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch recent activities via Garmin Personal API search_activities."""
+        def _call(api: Any) -> Any:
+            if hasattr(api, "search_activities"):
+                return api.search_activities(
+                    start=start,
+                    limit=limit,
+                    start_date=start_date,
+                    end_date=end_date,
+                    activity_type=activity_type,
+                )
+            return api.get_activities(limit=limit)
+
+        res = self.call_with_retry(_call)
+        return list(res) if isinstance(res, list) else []
+
+    def fetch_activities_since(
+        self,
+        *,
+        known_activity_ids: set[str] | None = None,
+        since_date: date | str | None = None,
+        page_size: int = 20,
+        max_pages: int = 10,
+        activity_type: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Incrementally paginate newest activities until hitting a known activity ID or end of range."""
+        known = {str(item) for item in (known_activity_ids or set())}
+        seen: set[str] = set()
+        collected: list[dict[str, Any]] = []
+        size = max(1, min(int(page_size), 50))
+
+        for page in range(max(1, max_pages)):
+            batch = self.fetch_recent_activities(
+                limit=size,
+                start=page * size,
+                start_date=since_date,
+                activity_type=activity_type,
+            )
+            if not batch:
+                break
+            hit_known = False
+            for item in batch:
+                if not isinstance(item, Mapping):
+                    continue
+                act_id = _extract_activity_id(item)
+                if act_id is not None and act_id in known:
+                    hit_known = True
+                    break
+                if act_id is not None:
+                    if act_id in seen:
+                        continue
+                    seen.add(act_id)
+                collected.append(dict(item))
+            if hit_known or len(batch) < size:
+                break
+        return collected
+
+    def fetch_activity_detail(self, activity_id: int | str) -> dict[str, Any]:
+        """Fetch full summary JSON for a single Garmin activity ID."""
+        res = self.call_with_retry(lambda api: api.get_activity(activity_id))
+        return dict(res) if isinstance(res, Mapping) else {}
+
+    def download_activity_fit(self, activity_id: int | str) -> bytes:
+        """Download an activity ZIP archive and safely extract its single .fit payload."""
+        zip_bytes = self.call_with_retry(lambda api: api.download_activity(activity_id))
+        if not isinstance(zip_bytes, (bytes, bytearray)):
+            raise SecurityError("Expected ZIP bytes from download_activity().")
+        return safe_extract_fit_from_zip(bytes(zip_bytes))
 
     def fetch_health_range(self, start_date: date, end_date: date) -> list[dict[str, Any]]:
+        """Fetch daily health summaries in <=27-day chunks."""
         results: list[dict[str, Any]] = []
         for cs, ce in chunk_health_windows(start_date, end_date, max_span_days=27):
-            batch = self.call_with_retry(lambda api, s=cs, e=ce: api.get_health_summary(s, e))
+            def _call(api: Any, s: date = cs, e: date = ce) -> Any:
+                if hasattr(api, "get_daily_summaries"):
+                    return api.get_daily_summaries(s, e)
+                return api.get_health_summary(s, e)
+
+            batch = self.call_with_retry(_call)
             if isinstance(batch, list):
                 results.extend(batch)
             elif isinstance(batch, dict):
                 results.append(batch)
         return results
+
+    def fetch_sleep_range(self, start_date: date, end_date: date) -> list[dict[str, Any]]:
+        """Fetch daily sleep summaries in <=27-day chunks."""
+        results: list[dict[str, Any]] = []
+        for cs, ce in chunk_health_windows(start_date, end_date, max_span_days=27):
+            batch = self.call_with_retry(
+                lambda api, s=cs, e=ce: api.get_daily_sleep_summaries(s, e)
+            )
+            if isinstance(batch, list):
+                results.extend(batch)
+            elif isinstance(batch, dict):
+                results.append(batch)
+        return results
+
+    def fetch_hrv_range(self, start_date: date, end_date: date) -> list[dict[str, Any]]:
+        """Fetch daily HRV summaries in <=27-day chunks."""
+        results: list[dict[str, Any]] = []
+        for cs, ce in chunk_health_windows(start_date, end_date, max_span_days=27):
+            batch = self.call_with_retry(
+                lambda api, s=cs, e=ce: api.get_daily_hrv_summaries(s, e)
+            )
+            if isinstance(batch, list):
+                results.extend(batch)
+            elif isinstance(batch, dict):
+                results.append(batch)
+        return results
+
+    def fetch_weight_range(self, start_date: date, end_date: date) -> list[dict[str, Any]]:
+        """Fetch weight measurements in <=27-day chunks."""
+        results: list[dict[str, Any]] = []
+        for cs, ce in chunk_health_windows(start_date, end_date, max_span_days=27):
+            batch = self.call_with_retry(
+                lambda api, s=cs, e=ce: api.get_weight_measurements(s, e)
+            )
+            if isinstance(batch, list):
+                results.extend(batch)
+            elif isinstance(batch, dict):
+                results.append(batch)
+        return results
+
+
+def map_garmin_activity_to_upsert(
+    raw: Mapping[str, Any],
+    *,
+    cfg: AthleteConfig,
+    now: datetime | None = None,
+) -> ActivityUpsert | None:
+    """Convert a Garmin Personal API activity summary into a dual-track PaceLab ActivityUpsert.
+
+    Returns None for unsupported activity types or invalid durations.
+    Treadmill activities suppress wrist-estimated distance/pace into dedicated fields.
+    """
+    garmin_id = _extract_activity_id(raw)
+    if not garmin_id:
+        return None
+
+    type_key = _extract_type_key(raw)
+    if type_key in _TREADMILL_TYPE_KEYS:
+        track = "treadmill"
+    elif type_key in _OUTDOOR_RUN_TYPE_KEYS or ("running" in type_key and "treadmill" not in type_key and "indoor" not in type_key):
+        track = "outdoor_other"
+    elif type_key in _STRENGTH_TYPE_KEYS:
+        track = "strength"
+    else:
+        return None
+
+    duration_sec = raw.get("duration") or raw.get("movingDuration") or raw.get("elapsedDuration")
+    if duration_sec is None or float(duration_sec) <= 0:
+        return None
+    duration_min = round(float(duration_sec) / 60.0, 2)
+    if duration_min <= 0 or duration_min > 600.0:
+        return None
+
+    ts = now if now is not None else local_now(cfg.timezone)
+    act_date, start_iso = _parse_garmin_date(raw, ts.date())
+
+    raw_dist_m = raw.get("distance")
+    dist_km_raw = round(float(raw_dist_m) / 1000.0, 3) if raw_dist_m is not None and float(raw_dist_m) > 0 else None
+    pace_raw = (
+        round((duration_min * 60.0) / dist_km_raw, 1)
+        if dist_km_raw is not None and dist_km_raw > 0
+        else None
+    )
+    if pace_raw is not None and not (100.0 < pace_raw < 1800.0):
+        pace_raw = None
+
+    distance_km: float | None = None
+    avg_pace_sec_per_km: float | None = None
+    suppressed_dist: float | None = None
+    suppressed_pace: float | None = None
+    if track == "treadmill":
+        suppressed_dist = dist_km_raw
+        suppressed_pace = pace_raw
+    elif track == "outdoor_other":
+        distance_km = dist_km_raw
+        avg_pace_sec_per_km = pace_raw
+
+    avg_hr_val = raw.get("averageHR")
+    avg_hr: float | None = None
+    if avg_hr_val is not None:
+        hr_f = round(float(avg_hr_val), 1)
+        if 35.0 <= hr_f <= 240.0:
+            avg_hr = hr_f
+
+    elev_val = raw.get("elevationGain")
+    elevation_gain_m = round(float(elev_val), 1) if elev_val is not None and float(elev_val) >= 0 else None
+
+    load: LoadSummary | None = None
+    if track != "strength":
+        if avg_hr is not None:
+            eq = estimate_btrimp_from_avg_hr(
+                duration_min, avg_hr, cfg.initial_hr_rest_seed, cfg.hr_max, cfg.sex_trimp_k
+            )
+            load = LoadSummary(raw_load=eq, btrimp_eq=eq, load_method="btrimp")
+        else:
+            eq = estimate_btrimp_from_talk_test(duration_min, None)
+            load = LoadSummary(raw_load=round(duration_min * 3.0, 2), btrimp_eq=eq, load_method="srpe")
+
+    title = str(raw.get("activityName") or f"Garmin {type_key or track}").strip()
+    return ActivityUpsert(
+        activity_id=f"garmin-{garmin_id}",
+        dedup_fingerprint=build_dedup_fingerprint("garmin", start_iso, duration_min, track),
+        source="garmin",
+        date=act_date,
+        recorded_at=ts,
+        track=track,  # type: ignore[arg-type]
+        title=title,
+        duration_min=duration_min,
+        distance_km=distance_km,
+        avg_pace_sec_per_km=avg_pace_sec_per_km,
+        suppressed_watch_distance_km=suppressed_dist,
+        suppressed_watch_pace_sec_per_km=suppressed_pace,
+        avg_hr=avg_hr,
+        elevation_gain_m=elevation_gain_m,
+        load=load,
+    )
+
+
+def sync_garmin_to_store(
+    data_dir: Path,
+    client: GarminPersonalClient,
+    *,
+    limit: int = 20,
+    since_date: date | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Incrementally pull new Garmin activities and append them to the PaceLab data store."""
+    cfg = load_config(data_dir)
+    existing = load_activities(data_dir)
+    known_garmin_ids: set[str] = set()
+    known_fingerprints: set[str] = set()
+    for act in existing:
+        if act.activity_id.startswith("garmin-"):
+            known_garmin_ids.add(act.activity_id.removeprefix("garmin-"))
+        if act.dedup_fingerprint:
+            known_fingerprints.add(act.dedup_fingerprint)
+
+    page_size = max(1, min(limit, 50))
+    max_pages = max(1, (limit + page_size - 1) // page_size)
+    raw_activities = client.fetch_activities_since(
+        known_activity_ids=known_garmin_ids,
+        since_date=since_date,
+        page_size=page_size,
+        max_pages=max_pages,
+    )[:limit]
+
+    now = local_now(cfg.timezone)
+    imported_ids: list[str] = []
+    skipped_unsupported = 0
+    skipped_duplicates = 0
+
+    for raw in reversed(raw_activities):
+        upsert = map_garmin_activity_to_upsert(raw, cfg=cfg, now=now)
+        if upsert is None:
+            skipped_unsupported += 1
+            continue
+        if upsert.dedup_fingerprint and upsert.dedup_fingerprint in known_fingerprints:
+            skipped_duplicates += 1
+            continue
+        if not dry_run:
+            append_activity_event(data_dir, upsert)
+        if upsert.dedup_fingerprint:
+            known_fingerprints.add(upsert.dedup_fingerprint)
+        imported_ids.append(upsert.activity_id)
+
+    return {
+        "fetched_count": len(raw_activities),
+        "imported_count": len(imported_ids),
+        "skipped_unsupported": skipped_unsupported,
+        "skipped_duplicates": skipped_duplicates,
+        "imported_ids": imported_ids,
+        "dry_run": dry_run,
+    }
