@@ -8,7 +8,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from pacelab.coach import load_evidence_kb
+from pacelab.coach import compile_biweekly_report, load_evidence_kb
 from pacelab.engine import evaluate_today_decision, find_week_plan
 from pacelab.store import (
     ActivityUpsert,
@@ -22,6 +22,7 @@ from pacelab.store import (
 )
 
 PLACEHOLDER = "__PACELAB_HYDRATED_STATE__"
+_WEEKDAY_ZH = ("一", "二", "三", "四", "五", "六", "日")
 
 
 def serialize_hydrated_state(payload: dict[str, Any]) -> str:
@@ -56,7 +57,7 @@ def _activity_to_ui(a: ActivityUpsert) -> dict[str, Any]:
     }
     return {
         "id": a.activity_id,
-        "date": a.date.strftime("%-m/%-d") if hasattr(a.date, "strftime") else a.date.isoformat(),
+        "date": f"{a.date.month}/{a.date.day}（{_WEEKDAY_ZH[a.date.weekday()]}）",
         "track": track,
         "title": a.title,
         "duration_min": int(round(a.duration_min)),
@@ -107,8 +108,12 @@ def build_demo_ui_payload(
     return {
         "schema_version": 2,
         "brand": "PaceLab",
+        "live_mode": False,
         "preset": "taipei-hm-office-worker" if watch["mode"] == "injury_watch" else "general-runner",
         "cycle_id": "2027-taipei-hm",
+        "cycle_subtitle": "2027 Taipei HM",
+        "as_of_date": "2027-04-08",
+        "today_label": "4 月 8 日 週四 · 第 14 週（基礎期）",
         "week_id": "2027-W14",
         "phase_label": "基礎期 · 耐熱與有氧延伸",
         "week_type": "build",
@@ -116,6 +121,22 @@ def build_demo_ui_payload(
         "synced_ago": "2 小時前",
         "l30_km": 10.0,
         "h1_goal": {"start_kg": 75.0, "target_min_kg": 69.0, "target_max_kg": 71.0, "end_week": "2027-W26"},
+        "cycle_progress": {
+            "title": "第 14 / 52 週 · 基礎期",
+            "sub": "每 4 週減量一次 · 每 2 週教練微調",
+            "trail": "距台北馬 36 週",
+            "sheet_title": "52 週賽程進度",
+            "sheet_sub": "距 12/19 台北馬還有 36 週 · 每 4 週減量 -25%",
+            "footnote": "第 50 週（12/19）為台北馬比賽日，第 51–52 週為賽後恢復；「第 14 週」僅為示範快照所在週次，並非特殊檢查點。",
+        },
+        "live_rhr": None,
+        "live_hrv": None,
+        "live_symptom_score": None,
+        "live_weight_kg": None,
+        "live_runs_done_week": None,
+        "live_strength_done_week": None,
+        "coach_bullets": None,
+        "biweekly_md": None,
         "symptom_watch": watch,
         "park_gates": _default_park_gates(),
         "evidence_cards": kb["evidence_cards"],
@@ -237,10 +258,21 @@ def build_live_ui_payload(
     today = as_of or local_today(cfg.timezone)
     dec = evaluate_today_decision(cfg, cyc, daily, acts, today)
     wk = find_week_plan(cyc, today)
+    wk_idx = next((i for i, w in enumerate(cyc.weeks) if w.week_id == wk.week_id), 0)
 
     payload = build_demo_ui_payload(kb_path=kb_path, symptom_watch=cfg.symptom_watch)
+    payload["live_mode"] = True
     payload["preset"] = cfg.preset
     payload["cycle_id"] = cyc.cycle_id
+    payload["cycle_subtitle"] = (
+        f"一般跑者 · {len(cyc.weeks)} 週計畫"
+        if cfg.preset == "general-runner"
+        else f"{cyc.cycle_id} · {len(cyc.weeks)} 週計畫"
+    )
+    payload["as_of_date"] = today.isoformat()
+    payload["today_label"] = (
+        f"{today.month} 月 {today.day} 日 週{_WEEKDAY_ZH[today.weekday()]} · {wk.week_id}（{wk.phase_label}）"
+    )
     payload["week_id"] = wk.week_id
     payload["phase_label"] = wk.phase_label
     payload["week_type"] = wk.week_type
@@ -251,9 +283,57 @@ def build_live_ui_payload(
     payload["park_gates"] = [
         {"id": r.id, "short": r.short, "label": r.label} for r in cfg.benchmark_routes
     ] or _default_park_gates()
-    if cfg.weight_goal:
-        payload["h1_goal"] = cfg.weight_goal.model_dump(mode="json")
+    payload["h1_goal"] = cfg.weight_goal.model_dump(mode="json") if cfg.weight_goal else None
 
+    if cyc.race_date:
+        days_left = max(0, (cyc.race_date - today).days)
+        wks_left = days_left // 7
+        trail = f"距比賽日 {wks_left} 週"
+        sheet_sub = f"距 {cyc.race_date.isoformat()} 比賽日還有 {wks_left} 週 · 每 4 週減量 -25%"
+        footnote = f"第 {wk_idx + 1} / {len(cyc.weeks)} 週為目前進度，每 4 週自動安排減量恢復週。"
+    else:
+        trail = "持續累積有氧基礎"
+        sheet_sub = f"{cyc.goal} · 每 4 週減量 -25%"
+        footnote = "無特定目標賽事時，系統採持續累積模式；每 4 週自動安排減量週，可隨時由 AI 教練微調。"
+
+    payload["cycle_progress"] = {
+        "title": f"第 {wk_idx + 1} / {len(cyc.weeks)} 週 · {wk.phase_label}",
+        "sub": "每 4 週減量一次 · 每 2 週教練微調",
+        "trail": trail,
+        "sheet_title": f"{len(cyc.weeks)} 週訓練進度",
+        "sheet_sub": sheet_sub,
+        "footnote": footnote,
+    }
+
+    # Latest daily vitals
+    sorted_days = sorted(daily.values(), key=lambda d: d.date, reverse=True)
+    latest_wt = next((d.fasting_weight_kg for d in sorted_days if d.fasting_weight_kg is not None), None)
+    latest_rhr = dec.recovery.rhr_recent_7d or next((float(d.rhr_bpm) for d in sorted_days if d.rhr_bpm is not None), float(cfg.initial_hr_rest_seed))
+    latest_hrv = dec.recovery.hrv_recent_7d or next((d.hrv_ms for d in sorted_days if d.hrv_ms is not None), None)
+    latest_sym = dec.symptom_gate.effective_score
+    if latest_sym is None:
+        latest_sym = next((d.symptom_score for d in sorted_days if d.symptom_score is not None), 0)
+
+    payload["live_rhr"] = round(latest_rhr, 1)
+    payload["live_hrv"] = round(latest_hrv, 1) if latest_hrv is not None else None
+    payload["live_symptom_score"] = latest_sym
+    payload["live_weight_kg"] = round(latest_wt, 1) if latest_wt is not None else None
+    payload["live_runs_done_week"] = dec.weekly_budget.completed_runs
+    payload["live_strength_done_week"] = dec.weekly_budget.completed_strength
+
+    # Coach summary bullets derived from live decision
+    rec_tone = "error" if dec.recovery.recovery_status == "fatigued" else ("warning" if dec.recovery.recovery_status == "moderate" else "success")
+    hrv_part = f" · HRV {round(latest_hrv)} ms" if latest_hrv is not None else ""
+    sym_tone = "error" if dec.symptom_gate.severity == "red" else ("warning" if dec.symptom_gate.severity == "yellow" else "primary")
+    sym_label = f"{cfg.symptom_watch.label}目前 {latest_sym} 分（門檻：黃 ≥{cfg.symptom_watch.yellow_threshold} / 紅 ≥{cfg.symptom_watch.red_threshold}）"
+    payload["coach_bullets"] = [
+        {"tone": rec_tone, "text": f"近 7 日靜止心率 {round(latest_rhr)} bpm{hrv_part}（狀態：{dec.recovery.recovery_status}）"},
+        {"tone": "warning" if dec.l30.candidate_severity != "ok" else "success", "text": f"近 30 天最長外跑 {dec.l30.l30_km:.1f} km（硬上限 {dec.l30.red_threshold_km:.1f} km）"},
+        {"tone": sym_tone, "text": sym_label},
+    ]
+    payload["biweekly_md"] = compile_biweekly_report(data_dir, as_of=today, include_notes=False)
+
+    # Rolling volume summary
     vs = dec.volume_summary
     payload["volume_summary"] = {
         "week": {
@@ -285,12 +365,44 @@ def build_live_ui_payload(
         },
     }
 
-    # Populate activities_seed with real logged activities (newest first)
+    # Real activities list (newest first)
     real_acts = [_activity_to_ui(a) for a in sorted(acts, key=lambda x: (x.date, x.recorded_at), reverse=True)]
     if real_acts:
         payload["activities_seed"] = real_acts[:30]
 
-    # Populate 8-week volume bars from real logs
+    # Cycle rail weeks populated from real cycle
+    rail_slice = cyc.weeks[:14]
+    live_weeks: list[dict[str, Any]] = []
+    for w_item in rail_slice:
+        w_acts = [a for a in acts if w_item.start_date <= a.date <= w_item.end_date]
+        w_runs = [a for a in w_acts if a.track != "strength"]
+        w_str = sum(1 for a in w_acts if a.track == "strength" or a.leg_strength_10m is True) + sum(
+            daily[d].standalone_strength_count for d in daily if w_item.start_date <= d <= w_item.end_date
+        )
+        w_km = round(
+            sum(
+                a.distance_km
+                for a in w_runs
+                if a.track in ("outdoor_benchmark", "outdoor_other") and a.distance_km is not None
+            ),
+            1,
+        )
+        live_weeks.append(
+            {
+                "id": w_item.week_id,
+                "type": w_item.week_type,
+                "done": len(w_runs),
+                "plan": w_item.indoor_runs_target + w_item.outdoor_runs_target,
+                "floor": sum(1 for a in w_runs if a.is_floor_20m),
+                "strength": w_str,
+                "outdoor_km": w_km if w_km > 0 else w_item.outdoor_target_km,
+                "current": w_item.week_id == wk.week_id,
+            }
+        )
+    if live_weeks:
+        payload["weeks_14"] = live_weeks
+
+    # 8-week volume bars from real logs
     bars: list[dict[str, Any]] = []
     for offset in range(7, -1, -1):
         w_end = today - timedelta(days=offset * 7)
@@ -315,6 +427,11 @@ def build_live_ui_payload(
         )
     if any(b["minutes"] > 0 for b in bars):
         payload["weekly_volume_8w"] = bars
+
+    # Seed inbox timestamps cleanly with active route name
+    gate_name = payload["park_gates"][0]["short"]
+    payload["inbox_outdoor"]["route"] = f"{gate_name}固定平路"
+    payload["inbox_outdoor"]["l30_km"] = dec.l30.l30_km
 
     return payload
 

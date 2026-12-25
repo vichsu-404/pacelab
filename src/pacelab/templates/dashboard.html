@@ -2022,6 +2022,18 @@ __PACELAB_HYDRATED_STATE__
         yellow_threshold: 2, red_threshold: 4, cooldown_days: 7, cooldown_max_score: 1
       };
       var IS_GENERAL_WATCH = SYMPTOM_WATCH.mode === "general";
+      var AS_OF_DATE = RAW_STATE.as_of_date || "2027-04-08";
+      var SYM_SHORT = IS_GENERAL_WATCH ? "下肢痠痛／疲勞" : "足底";
+      var Y_THRESH = SYMPTOM_WATCH.yellow_threshold || (IS_GENERAL_WATCH ? 4 : 2);
+      var R_THRESH = SYMPTOM_WATCH.red_threshold || (IS_GENERAL_WATCH ? 6 : 4);
+      var CD_DAYS = SYMPTOM_WATCH.cooldown_days || (IS_GENERAL_WATCH ? 2 : 7);
+      var CD_MAX = SYMPTOM_WATCH.cooldown_max_score != null ? SYMPTOM_WATCH.cooldown_max_score : (IS_GENERAL_WATCH ? 2 : 1);
+      var CYCLE_PROG = RAW_STATE.cycle_progress || {
+        title: "第 14 / 52 週 · 基礎期", sub: "每 4 週減量一次 · 每 2 週教練微調",
+        trail: "距台北馬 36 週", sheet_title: "52 週賽程進度",
+        sheet_sub: "距 12/19 台北馬還有 36 週 · 每 4 週減量 -25%",
+        footnote: "第 50 週（12/19）為台北馬比賽日，第 51–52 週為賽後恢復；「第 14 週」僅為示範快照所在週次，並非特殊檢查點。"
+      };
       // ===== Modular Progress Metric Registry (Plug-and-Play Slots) =====
       // Easy to swap/add/remove metrics later without changing the Progress UI shell.
       var PROGRESS_METRICS = [
@@ -2061,34 +2073,39 @@ __PACELAB_HYDRATED_STATE__
           series12: [25, 26, 28, 30, 32, 31, 34, 36, 38, 37, 39, 41]
         },
         {
+          id: "rhr", cat: "recovery", defaultOn: true,
+          title: "靜止心率", sub: "7 日晨間恢復基準",
+          val: (RAW_STATE.live_rhr ? Math.round(RAW_STATE.live_rhr) + " bpm" : "52 bpm"),
+          delta: RAW_STATE.live_mode ? "個人 60 日基準" : "較 12 週前 −3", deltaCls: "t-success",
+          evidenceKey: IS_GENERAL_WATCH ? "general_recovery" : "progress_four",
+          unit: " bpm", prefix: "",
+          series12: [55, 55, 54, 54, 54, 53, 54, 53, 53, 52, 53, RAW_STATE.live_rhr ? Math.round(RAW_STATE.live_rhr) : 52]
+        },
+        {
+          id: "hrv", cat: "recovery", defaultOn: IS_GENERAL_WATCH,
+          title: "夜間 HRV", sub: "個人正常區間 52–65 ms",
+          val: (RAW_STATE.live_hrv ? Math.round(RAW_STATE.live_hrv) + " ms" : "58 ms"),
+          delta: "正常區間內", deltaCls: "t-success",
+          evidenceKey: IS_GENERAL_WATCH ? "general_recovery" : "progress_four",
+          unit: " ms", prefix: "",
+          series12: [54, 55, 56, 53, 57, 58, 55, 59, 60, 61, 56, RAW_STATE.live_hrv ? Math.round(RAW_STATE.live_hrv) : 58]
+        },
+        {
           id: "plantar", cat: "recovery", defaultOn: true,
           title: IS_GENERAL_WATCH ? SYMPTOM_WATCH.label : "晨起足底狀態",
           sub: IS_GENERAL_WATCH ? "痠痛與 RHR/HRV 恢復判斷（0–10 分）" : "起床第一步緊痛（0–10 分）",
-          val: "0 分", delta: "連 7 天穩定", deltaCls: "t-success",
-          evidenceKey: "plantar_p0",
-          series12: [1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 2, 0]
+          val: (RAW_STATE.live_symptom_score != null ? RAW_STATE.live_symptom_score + " 分" : "0 分"),
+          delta: IS_GENERAL_WATCH ? "≥" + Y_THRESH + " 分提醒" : "連 7 天穩定", deltaCls: "t-success",
+          evidenceKey: IS_GENERAL_WATCH ? "general_recovery" : "plantar_p0",
+          series12: [1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 2, RAW_STATE.live_symptom_score != null ? RAW_STATE.live_symptom_score : 0]
         },
         {
-          id: "rhr", cat: "recovery", defaultOn: true,
-          title: "靜止心率", sub: "7 日晨間恢復基準",
-          val: "52 bpm", delta: "較 12 週前 −3", deltaCls: "t-success",
-          evidenceKey: "progress_four",
-          unit: " bpm", prefix: "",
-          series12: [55, 55, 54, 54, 54, 53, 54, 53, 53, 52, 53, 52]
-        },
-        {
-          id: "weight", cat: "recovery", defaultOn: true,
-          title: "空腹體重", sub: "7 日均線（上半年目標 69–71 kg）",
-          val: "72.2 kg", delta: "−0.20 kg/週", deltaCls: "t-success",
+          id: "weight", cat: "recovery", defaultOn: !!RAW_STATE.h1_goal,
+          title: "空腹體重",
+          sub: RAW_STATE.h1_goal ? "7 日均線（目標 " + RAW_STATE.h1_goal.target_min_kg + "–" + RAW_STATE.h1_goal.target_max_kg + " kg）" : "7 日空腹均線（選配觀察）",
+          val: (RAW_STATE.live_weight_kg ? RAW_STATE.live_weight_kg.toFixed(1) + " kg" : "72.2 kg"),
+          delta: RAW_STATE.h1_goal ? "−0.20 kg/週" : "無減重目標", deltaCls: RAW_STATE.h1_goal ? "t-success" : "t-muted",
           evidenceKey: "progress_four"
-        },
-        {
-          id: "hrv", cat: "recovery", defaultOn: false,
-          title: "夜間 HRV", sub: "個人正常區間 52–65 ms",
-          val: "58 ms", delta: "正常區間內", deltaCls: "t-success",
-          evidenceKey: "progress_four",
-          unit: " ms", prefix: "",
-          series12: [54, 55, 56, 53, 57, 58, 55, 59, 60, 61, 56, 58]
         },
         {
           id: "acwr", cat: "recovery", defaultOn: false,
@@ -2117,7 +2134,7 @@ __PACELAB_HYDRATED_STATE__
         plantar: 0,
         plantarSubOpen: false,
         checkinSaved: false,
-        weightInput: 72.3,
+        weightInput: RAW_STATE.live_weight_kg || 72.3,
         weightConfirmed: null,
         isWeekend: false,
         overtimeMode: "full",
@@ -2133,7 +2150,7 @@ __PACELAB_HYDRATED_STATE__
         cadenceLockSim: false,
         hrVerdict: null,
         weatherTags: ["台北濕熱"],
-        strengthCount: 1,
+        strengthCount: RAW_STATE.live_mode ? (RAW_STATE.live_strength_done_week || 0) : 1,
         restStrengthAdded: false,
         lastStrengthActId: null,
         manualDuration: 30,
@@ -2151,12 +2168,12 @@ __PACELAB_HYDRATED_STATE__
         progressCat: "fitness",
         activeMetricId: "ef",
         lastFitnessMetric: "ef",
-        lastRecoveryMetric: "plantar",
+        lastRecoveryMetric: IS_GENERAL_WATCH ? "rhr" : "plantar",
         visibleMetrics: defaultVisibleMetrics(),
         chartRange: 12,
         efMode: "raw",
         selectedPointIdx: 11,
-        selectedWeekId: "2027-W14",
+        selectedWeekId: RAW_STATE.week_id || "2027-W14",
         coachBadge: true,
         coachExported: false,
         coachApplied: false,
@@ -2270,6 +2287,13 @@ __PACELAB_HYDRATED_STATE__
       };
 
       function buildBiweeklyMarkdown() {
+        if (RAW_STATE.biweekly_md) {
+          var liveMd = String(RAW_STATE.biweekly_md).trim();
+          if (state.includeNotes && state.coachNote.trim()) {
+            liveMd += "\n\n## 5. 跑者補充筆記（已自動遮罩個資）\n- " + maskNotesPII(state.coachNote.trim());
+          }
+          return liveMd;
+        }
         var gate = activeGateName();
         var lines = [
           "# PaceLab 雙週訓練摘要（2027-W13 ~ W14）", "",
@@ -2351,7 +2375,7 @@ __PACELAB_HYDRATED_STATE__
         state.lastStrengthActId = newId;
         state.addedStrengthWeek += 1;
         state.activities.unshift({ id: newId, date: "4/8（四）· 剛記錄", track: "strength", title: t, duration_min: m, distance_km: null, note: n });
-        emitSync("記錄" + t, { date: "2027-04-08", standalone_leg_strength: true, duration_min: m, title: t, entry_id: newId });
+        emitSync("記錄" + t, { date: AS_OF_DATE, standalone_leg_strength: true, duration_min: m, title: t, entry_id: newId });
         showToast("已記錄 " + m + " 分鐘" + (m === 15 ? "無衝擊核心" : "護腿肌力"));
       }
 
@@ -2392,7 +2416,7 @@ __PACELAB_HYDRATED_STATE__
         return el("aside", { class: "ap-sidebar", "aria-label": "Sidebar Navigation" }, [
           el("div", { class: "ap-sb-brand" }, [
             el("div", { class: "ap-sb-title", text: RAW_STATE.brand }),
-            el("div", { class: "ap-sb-sub tabular", text: "2027 Taipei HM" })
+            el("div", { class: "ap-sb-sub tabular", text: RAW_STATE.cycle_subtitle || "2027 Taipei HM" })
           ]),
           el("nav", { class: "ap-sb-nav", "aria-label": "Primary" }, NAV_TABS.map(function (t) {
             return el("button", {
@@ -2508,7 +2532,7 @@ __PACELAB_HYDRATED_STATE__
           el("div", { class: "ap-pad ap-hairline" }, [
             el("div", { style: "display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;" }, [
               el("span", { class: "ap-row-title-bold", style: "font-size:14px;", text: "空腹體重" }),
-              el("span", { class: "ap-row-sub tabular", text: "昨日 72.3 kg · 調整後按確認" })
+              el("span", { class: "ap-row-sub tabular", text: (RAW_STATE.live_weight_kg ? "上次 " + RAW_STATE.live_weight_kg.toFixed(1) + " kg" : "昨日 72.3 kg") + " · 調整後按確認" })
             ]),
             el("div", { class: "ap-stepper" }, [
               el("button", { type: "button", class: "ap-step-btn tabular", "aria-label": "減少 0.1 公斤", onClick: function () { state.weightInput = Math.round((state.weightInput - 0.1) * 10) / 10; render(); } }, "−0.1"),
@@ -2521,7 +2545,7 @@ __PACELAB_HYDRATED_STATE__
                 onClick: function () {
                   state.weightConfirmed = state.weightInput;
                   state.checkinSaved = true;
-                  emitSync("晨起簽到 足底" + state.plantar + " 體重" + state.weightInput.toFixed(1), { date: "2027-04-08", plantar_score: state.plantar, fasting_weight_kg: state.weightInput });
+                  emitSync("晨起簽到 " + SYM_SHORT + state.plantar + " 體重" + state.weightInput.toFixed(1), { date: AS_OF_DATE, symptom_score: state.plantar, fasting_weight_kg: state.weightInput });
                   showToast("已完成今日晨起簽到");
                 }
               }, "完成簽到"),
@@ -2530,7 +2554,7 @@ __PACELAB_HYDRATED_STATE__
                 onClick: function () {
                   state.weightConfirmed = "skipped";
                   state.checkinSaved = true;
-                  emitSync("晨起簽到 足底" + state.plantar + " 未量", { date: "2027-04-08", plantar_score: state.plantar, fasting_weight_kg: null });
+                  emitSync("晨起簽到 " + SYM_SHORT + state.plantar + " 未量", { date: AS_OF_DATE, symptom_score: state.plantar, fasting_weight_kg: null });
                   showToast("已記今天沒量（不影響 7 日均線）");
                 }
               }, "今天沒量")
@@ -2547,12 +2571,12 @@ __PACELAB_HYDRATED_STATE__
         var primaryAllowed = state.checkinSaved && !hasInbox && !state.inboxArchived;
         var gateName = activeGateName();
 
-        if (state.plantar >= 4) {
+        if (state.plantar >= R_THRESH) {
           var segs = [];
-          for (var i = 0; i < 7; i++) segs.push(el("div", { class: "ap-cooldown-seg" + (i < state.plantarClearDays ? " ap-cooldown-seg-done" : "") }));
-          return sectionBlock("今日課表", infoAction("plantar_p0"), el("div", { class: "ap-group" }, [
+          for (var i = 0; i < CD_DAYS; i++) segs.push(el("div", { class: "ap-cooldown-seg" + (i < state.plantarClearDays ? " ap-cooldown-seg-done" : "") }));
+          return sectionBlock("今日課表", infoAction(IS_GENERAL_WATCH ? "general_recovery" : "plantar_p0"), el("div", { class: "ap-group" }, [
             el("div", { class: "ap-pad-lg" }, [
-              el("div", { class: "ap-hero-meta t-error" }, [icon("alert", 16), el("span", { text: "停跑保護 · 足底 " + state.plantar + " 分" })]),
+              el("div", { class: "ap-hero-meta t-error" }, [icon("alert", 16), el("span", { text: "停跑保護 · " + SYM_SHORT + " " + state.plantar + " 分" })]),
               el("div", { class: "ap-hero-num", text: "禁止跑步" }),
               el("div", { class: "ap-strike ap-mt-8", text: "原課表：室內跑步機 45 分鐘 · 135–145 bpm" }),
               el("div", { class: "ap-notice ap-notice-error ap-mt-12" }, [
@@ -2561,8 +2585,8 @@ __PACELAB_HYDRATED_STATE__
               ]),
               el("div", { class: "ap-mt-14" }, [
                 el("div", { class: "ap-adh-top tabular" }, [
-                  el("span", { class: "t-muted", text: "7 天恢復觀察期（連續 7 天 ≤ 1 分即可復跑）" }),
-                  el("span", { class: "t-error", style: "font-weight:650;", text: state.plantarClearDays + " / 7 天" })
+                  el("span", { class: "t-muted", text: CD_DAYS + " 天恢復觀察期（連續 " + CD_DAYS + " 天 ≤ " + CD_MAX + " 分即可復跑）" }),
+                  el("span", { class: "t-error", style: "font-weight:650;", text: state.plantarClearDays + " / " + CD_DAYS + " 天" })
                 ]),
                 el("div", { class: "ap-cooldown-bar" }, segs)
               ]),
@@ -2574,10 +2598,10 @@ __PACELAB_HYDRATED_STATE__
           ]));
         }
 
-        if (state.plantar >= 2) {
-          return sectionBlock("今日課表", infoAction("plantar_p0"), el("div", { class: "ap-group" }, [
+        if (state.plantar >= Y_THRESH) {
+          return sectionBlock("今日課表", infoAction(IS_GENERAL_WATCH ? "general_recovery" : "plantar_p0"), el("div", { class: "ap-group" }, [
             el("div", { class: "ap-pad-lg" }, [
-              el("div", { class: "ap-hero-meta t-warning" }, [icon("shield", 16), el("span", { text: "護腳提醒 · 足底 " + state.plantar + " 分" })]),
+              el("div", { class: "ap-hero-meta t-warning" }, [icon("shield", 16), el("span", { text: (IS_GENERAL_WATCH ? "恢復提醒 · " : "護腳提醒 · ") + SYM_SHORT + " " + state.plantar + " 分" })]),
               el("div", { class: "ap-hero-num", text: "暫停跑步" }),
               el("div", { class: "ap-strike ap-mt-8", text: "原課表：室內跑步機 45 分鐘 · 135–145 bpm" }),
               el("div", { class: "ap-notice ap-mt-12" }, [
@@ -2852,8 +2876,8 @@ __PACELAB_HYDRATED_STATE__
       }
 
       function renderWeeklySection() {
-        var thuState = state.plantar >= 4 ? "err" : state.plantar >= 2 ? "warn" : state.inboxArchived ? "done" : "today";
-        var thuLabel = state.plantar >= 2 ? "護腳" : state.inboxArchived ? "已完" : state.overtimeMode === "floor_20m" ? "保鏈" : "今日";
+        var thuState = state.plantar >= R_THRESH ? "err" : state.plantar >= Y_THRESH ? "warn" : state.inboxArchived ? "done" : "today";
+        var thuLabel = state.plantar >= Y_THRESH ? (IS_GENERAL_WATCH ? "恢復" : "護腳") : state.inboxArchived ? "已完" : state.overtimeMode === "floor_20m" ? "保鏈" : "今日";
         var gateName = activeGateName();
         var days = [
           { d: "一", s: "護腿", kind: "done" },
@@ -2905,19 +2929,19 @@ __PACELAB_HYDRATED_STATE__
       function renderTodayTab() {
         var hasInbox = state.inboxMode !== "none" && !state.inboxArchived;
         var s1 = state.checkinSaved ? "ap-sdot-done" : "ap-sdot-active";
-        var s2 = state.plantar >= 4 ? "ap-sdot-err" : state.plantar >= 2 ? "ap-sdot-warn" : (hasInbox || state.inboxArchived) ? "ap-sdot-done" : state.checkinSaved ? "ap-sdot-active" : "";
+        var s2 = state.plantar >= R_THRESH ? "ap-sdot-err" : state.plantar >= Y_THRESH ? "ap-sdot-warn" : (hasInbox || state.inboxArchived) ? "ap-sdot-done" : state.checkinSaved ? "ap-sdot-active" : "";
         var s3 = state.inboxArchived ? "ap-sdot-done" : hasInbox ? "ap-sdot-active" : "";
 
         var stepLine;
-        if (state.plantar >= 4) stepLine = "已啟動停跑保護 · 今日改為冰敷與就醫評估";
-        else if (state.plantar >= 2) stepLine = "已啟動護腳提醒 · 今日先暫停跑步";
+        if (state.plantar >= R_THRESH) stepLine = "已啟動停跑保護 · 今日改為冰敷與就醫評估";
+        else if (state.plantar >= Y_THRESH) stepLine = IS_GENERAL_WATCH ? "恢復提醒 · 今日建議減量或改做核心伸展" : "已啟動護腳提醒 · 今日先暫停跑步";
         else if (!state.checkinSaved) stepLine = "步驟 1/3 · 先花 10 秒完成晨起簽到";
         else if (hasInbox) stepLine = "步驟 3/3 · 補勾體感，儲存今日紀錄";
         else if (state.inboxArchived) stepLine = "已完成 · 今日簽到與訓練紀錄已存入 Log";
         else stepLine = "步驟 2/3 · 跑完後匯入 Garmin 紀錄";
 
         var head = el("header", { class: "ap-page-head" }, [
-          el("div", { class: "ap-page-eyebrow tabular", text: state.isWeekend ? "4 月 10 日 週六 · 第 14 週（河濱長跑）" : "4 月 8 日 週四 · 第 14 週（基礎期）" }),
+          el("div", { class: "ap-page-eyebrow tabular", text: RAW_STATE.today_label || (state.isWeekend ? "4 月 10 日 週六 · 第 14 週（河濱長跑）" : "4 月 8 日 週四 · 第 14 週（基礎期）") }),
           el("h1", { class: "ap-large-title", text: "Today" }),
           el("div", { class: "ap-inline-steps" }, [
             el("span", { class: "ap-step-dots", "aria-hidden": "true" }, [
@@ -3187,15 +3211,15 @@ __PACELAB_HYDRATED_STATE__
         // Discrete weekly bar mode for adherence & plantar score
         if (m.id === "adherence" || m.id === "plantar") {
           var isPlantar = m.id === "plantar";
-          var minB = 0, maxB = isPlantar ? 4 : 100;
-          var ticksB = isPlantar ? [0, 2, 4] : [0, 50, 100];
+          var minB = 0, maxB = isPlantar ? (IS_GENERAL_WATCH ? 8 : 4) : 100;
+          var ticksB = isPlantar ? (IS_GENERAL_WATCH ? [0, Y_THRESH, 8] : [0, 2, 4]) : [0, 50, 100];
           var slotW = plotW / count;
           var barW = Math.min(isNarrow ? 24 : 32, Math.max(12, slotW * 0.56));
           function yBar(v) { return PT + (1 - (v - minB) / (maxB - minB)) * plotH; }
 
           ticksB.forEach(function (gv) {
             var gy = yBar(gv);
-            var isWarnLine = isPlantar && gv === 2;
+            var isWarnLine = isPlantar && gv === Y_THRESH;
             svg.appendChild(svgEl("line", {
               x1: PL, y1: gy, x2: W - PR, y2: gy,
               stroke: isWarnLine ? "var(--warning)" : "var(--card-border)",
@@ -3213,7 +3237,7 @@ __PACELAB_HYDRATED_STATE__
             var cx = PL + slotW * (i + 0.5);
             var bh = val === 0 ? 5 : Math.max(6, ((val - minB) / (maxB - minB)) * plotH);
             var by = PT + plotH - bh;
-            var bColor = isPlantar ? (val >= 2 ? "var(--warning)" : (val === 0 ? "var(--success)" : "var(--chart-2)")) : "var(--chart-1)";
+            var bColor = isPlantar ? (val >= Y_THRESH ? "var(--warning)" : (val <= (IS_GENERAL_WATCH ? 1 : 0) ? "var(--success)" : "var(--chart-2)")) : "var(--chart-1)";
 
             svg.appendChild(svgEl("rect", {
               x: (cx - barW / 2).toFixed(1), y: by.toFixed(1),
@@ -3389,7 +3413,7 @@ __PACELAB_HYDRATED_STATE__
         if (m.id === "weight") {
           return el("div", { class: "ap-legend" }, [
             el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-ldot ap-ldot-success" }), el("span", { text: "7 日空腹均線" })]),
-            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lband" }), el("span", { text: "上半年目標區間（69–71 kg）" })])
+            el("span", { class: "ap-legend-item" }, [el("span", { class: "ap-lband" }), el("span", { text: RAW_STATE.h1_goal ? "目標區間（" + RAW_STATE.h1_goal.target_min_kg + "–" + RAW_STATE.h1_goal.target_max_kg + " kg）" : "7 日空腹體重趨勢" })])
           ]);
         }
         var noteMap = {
@@ -3397,7 +3421,7 @@ __PACELAB_HYDRATED_STATE__
           adherence: "每週 4 跑完成比例 · 20 分保鏈與護腳休跑皆計入維持",
           gct: "長跑後段觸地時間增加量 · 越接近 0 ms 步態越穩",
           ctl: "42 日長期體能負荷 · 室內計時與戶外合併計算",
-          plantar: "虛線為 2 分護腳線 · 綠 0 無感、藍 1 微緊、橘 ≥2 降階護腳",
+          plantar: IS_GENERAL_WATCH ? ("虛線為 " + Y_THRESH + " 分提醒線 · 綠 0–1 輕鬆、藍 2–3 微痠、橘 ≥" + Y_THRESH + " 減量") : "虛線為 2 分護腳線 · 綠 0 無感、藍 1 微緊、橘 ≥2 降階護腳",
           rhr: "7 日晨間靜止心率均值 · 緩步下降代表有氧與恢復提升",
           hrv: "綠底為個人近 60 天正常區間（52–65 ms）",
           acwr: "灰底 0.8–1.3 為傳統參考區間（不作為紅燈依據）"
@@ -3531,11 +3555,11 @@ __PACELAB_HYDRATED_STATE__
             onClick: function () { state.sheet = "cycle"; render(); }
           }, [
             el("div", { class: "ap-row-text" }, [
-              el("span", { class: "ap-row-title ap-row-title-bold", text: "第 14 / 52 週 · 基礎期" }),
-              el("span", { class: "ap-row-sub", text: "每 4 週減量一次 · 每 2 週教練微調" })
+              el("span", { class: "ap-row-title ap-row-title-bold", text: CYCLE_PROG.title }),
+              el("span", { class: "ap-row-sub", text: CYCLE_PROG.sub })
             ]),
             el("span", { class: "ap-row-trail" }, [
-              el("span", { class: "ap-row-sub tabular", text: "距台北馬 36 週" }),
+              el("span", { class: "ap-row-sub tabular", text: CYCLE_PROG.trail }),
               el("span", { class: "ap-chev" }, icon("chevronRight", 16))
             ])
           ])
@@ -3596,13 +3620,22 @@ __PACELAB_HYDRATED_STATE__
           el("div", { class: "ap-row", style: "padding-bottom:6px;min-height:auto;" }, [
             el("span", { class: "ap-row-sub", style: "font-weight:600;color:var(--foreground);", text: "這次摘要會整理 3 個重點：" })
           ]),
-          el("div", { class: "ap-row tabular", style: "min-height:44px;padding-top:6px;padding-bottom:8px;" }, [el("div", { class: "ap-row-lead" }, [el("span", { class: "ap-pdot ap-pdot-success" }), el("span", { class: "ap-row-title", text: "體重每週 −0.2 kg，在目標進度內" })])]),
-          el("div", { class: "ap-row ap-hairline tabular", style: "min-height:44px;" }, [el("div", { class: "ap-row-lead" }, [el("span", { class: "ap-pdot ap-pdot-warning" }), el("span", { class: "ap-row-title", text: "上週六河濱 11.8 km（比近月最長多 18%）" })])]),
-          el("div", { class: "ap-row ap-hairline tabular", style: "min-height:44px;" }, [el("div", { class: "ap-row-lead" }, [el("span", { class: "ap-pdot ap-pdot-primary" }), el("span", { class: "ap-row-title", text: "前週足底微痛 2 分，已啟動護腳觀察" })])]),
+        ].concat((RAW_STATE.coach_bullets || [
+          { tone: "success", text: "體重每週 −0.2 kg，在目標進度內" },
+          { tone: "warning", text: "上週六河濱 11.8 km（比近月最長多 18%）" },
+          { tone: "primary", text: "前週足底微痛 2 分，已啟動護腳觀察" }
+        ]).map(function (b, bIdx) {
+          return el("div", { class: "ap-row tabular" + (bIdx > 0 ? " ap-hairline" : ""), style: "min-height:44px;" + (bIdx === 0 ? "padding-top:6px;padding-bottom:8px;" : "") }, [
+            el("div", { class: "ap-row-lead" }, [
+              el("span", { class: "ap-pdot ap-pdot-" + b.tone }),
+              el("span", { class: "ap-row-title", text: b.text })
+            ])
+          ]);
+        })).concat([
           el("div", { class: "ap-hairline" }, [
             renderSwitchRow("附上想問教練的補充筆記", "自動遮罩電話、信箱與地址，不外洩個資", state.includeNotes, function () { state.includeNotes = !state.includeNotes; render(); })
           ])
-        ];
+        ]);
 
         if (state.includeNotes) {
           var noteInput = el("input", {
@@ -4005,13 +4038,13 @@ __PACELAB_HYDRATED_STATE__
           ]));
           footer = el("button", { type: "button", class: "ap-btn ap-btn-tinted ap-btn-full", onClick: function () { state.sheet = "metrics"; render(); } }, "前往編輯顯示指標");
         } else if (state.sheet === "cycle") {
-          title = "52 週賽程進度";
+          title = CYCLE_PROG.sheet_title;
           var selWk = RAW_STATE.weeks_14.filter(function (x) { return x.id === state.selectedWeekId; })[0] || RAW_STATE.weeks_14[RAW_STATE.weeks_14.length - 1];
           content.push(el("div", { class: "ap-group" }, [
             el("div", { class: "ap-row tabular" }, [
               el("div", { class: "ap-row-text" }, [
-                el("span", { class: "ap-row-title ap-row-title-bold", text: "第 14 / 52 週 · 基礎期" }),
-                el("span", { class: "ap-row-sub", text: "距 12/19 台北馬還有 36 週 · 每 4 週減量 -25%" })
+                el("span", { class: "ap-row-title ap-row-title-bold", text: CYCLE_PROG.title }),
+                el("span", { class: "ap-row-sub", text: CYCLE_PROG.sheet_sub })
               ])
             ])
           ]));
@@ -4032,7 +4065,7 @@ __PACELAB_HYDRATED_STATE__
               el("span", { class: "ap-row-sub", style: "color:var(--foreground);", text: selWk.id.slice(5) + " · " + (selWk.type === "deload" ? "減量週 -25%" : "增量週") + " · " + selWk.done + "/" + selWk.plan + " 跑 · 護腿 " + selWk.strength + "/2 · 河濱 " + selWk.outdoor_km + " km" + (selWk.plantar_note ? " · " + selWk.plantar_note : "") })
             ])
           ]));
-          content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;line-height:1.5;", text: "第 50 週（12/19）為台北馬比賽日，第 51–52 週為賽後恢復；「第 14 週」僅為示範快照所在週次，並非特殊檢查點。" }));
+          content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;line-height:1.5;", text: CYCLE_PROG.footnote }));
         } else if (state.sheet === "coach_samples") {
           title = "載入模擬 AI 回覆試玩";
           content.push(el("div", { class: "ap-row-sub", style: "padding:0 4px;", text: "選一個範例回覆，體驗系統怎麼把關安全上限。" }));
