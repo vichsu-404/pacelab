@@ -115,6 +115,28 @@ def test_ui_xss_escaping_and_csp(tmp_path: Path) -> None:
     assert json.loads(m.group(1))["brand"] == "PaceLab"
 
     init_data_repo(tmp_path, preset_name="general-runner", git_init=False)
-    live_html = render_dashboard_html(build_live_ui_payload(tmp_path, as_of=date(2027, 2, 1)))
+    live_payload = build_live_ui_payload(tmp_path, as_of=date(2027, 2, 1))
+    live_html = render_dashboard_html(live_payload)
     m2 = re.search(r'<script id="hydrated-state" type="application/json">(.*?)</script>', live_html, re.S)
     assert m2 and json.loads(m2.group(1))["symptom_watch"]["mode"] == "general"
+    assert live_payload["coach_bullets"]
+    assert "optimal" not in live_payload["coach_bullets"][0]["text"]
+    assert "moderate" not in live_payload["coach_bullets"][0]["text"]
+    assert "fatigued" not in live_payload["coach_bullets"][0]["text"]
+    assert live_payload["coach_plain_preview"] and len(live_payload["coach_plain_preview"]) == 6
+    assert len(live_payload["week_strip"]) == 7
+    assert sum(1 for d in live_payload["week_strip"] if d["is_today"]) == 1
+
+    # Seed one pre-cycle activity so weekly_volume_8w switches to live bars with distinct labels
+    append_activity_event(
+        tmp_path,
+        ActivityUpsert(
+            activity_id="pre-cyc-1", date=date(2026, 12, 20),
+            recorded_at=datetime(2026, 12, 20, 8, 0, tzinfo=TZ),
+            track="treadmill", title="熱身跑", duration_min=30, avg_hr=135,
+        ),
+    )
+    pre_payload = build_live_ui_payload(tmp_path, as_of=date(2026, 12, 25))
+    assert len({b["w"] for b in pre_payload["weekly_volume_8w"]}) == len(pre_payload["weekly_volume_8w"])
+    assert pre_payload["live_metric_series"] is not None
+    assert len(pre_payload["ef_series"]) >= 2

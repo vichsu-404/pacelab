@@ -136,7 +136,11 @@ def build_demo_ui_payload(
         "live_runs_done_week": None,
         "live_strength_done_week": None,
         "coach_bullets": None,
+        "coach_plain_preview": None,
         "biweekly_md": None,
+        "week_strip": None,
+        "live_metric_series": None,
+        "hrv_band": [52, 65],
         "symptom_watch": watch,
         "park_gates": _default_park_gates(),
         "evidence_cards": kb["evidence_cards"],
@@ -323,13 +327,45 @@ def build_live_ui_payload(
 
     # Coach summary bullets derived from live decision
     rec_tone = "error" if dec.recovery.recovery_status == "fatigued" else ("warning" if dec.recovery.recovery_status == "moderate" else "success")
+    rec_status_zh = {"optimal": "良好", "moderate": "普通", "fatigued": "偏疲勞"}.get(
+        dec.recovery.recovery_status, dec.recovery.recovery_status
+    )
     hrv_part = f" · HRV {round(latest_hrv)} ms" if latest_hrv is not None else ""
     sym_tone = "error" if dec.symptom_gate.severity == "red" else ("warning" if dec.symptom_gate.severity == "yellow" else "primary")
     sym_label = f"{cfg.symptom_watch.label}目前 {latest_sym} 分（門檻：黃 ≥{cfg.symptom_watch.yellow_threshold} / 紅 ≥{cfg.symptom_watch.red_threshold}）"
     payload["coach_bullets"] = [
-        {"tone": rec_tone, "text": f"近 7 日靜止心率 {round(latest_rhr)} bpm{hrv_part}（狀態：{dec.recovery.recovery_status}）"},
+        {"tone": rec_tone, "text": f"近 7 日靜止心率 {round(latest_rhr)} bpm{hrv_part}（狀態：{rec_status_zh}）"},
         {"tone": "warning" if dec.l30.candidate_severity != "ok" else "success", "text": f"近 30 天最長外跑 {dec.l30.l30_km:.1f} km（硬上限 {dec.l30.red_threshold_km:.1f} km）"},
         {"tone": sym_tone, "text": sym_label},
+    ]
+    start14 = today - timedelta(days=13)
+    latest_outdoor_14 = next(
+        (
+            a
+            for a in sorted(acts, key=lambda x: (x.date, x.recorded_at), reverse=True)
+            if start14 <= a.date <= today
+            and a.track in ("outdoor_benchmark", "outdoor_other")
+            and a.distance_km is not None
+        ),
+        None,
+    )
+    if latest_outdoor_14 is not None:
+        outdoor_preview = (
+            f"{latest_outdoor_14.date.month}/{latest_outdoor_14.date.day} 跑 {latest_outdoor_14.distance_km:.1f} km"
+            f"（均速 {_fmt_pace(latest_outdoor_14.avg_pace_sec_per_km) or '—'}/K"
+            + (f" · {int(round(latest_outdoor_14.avg_hr))} bpm" if latest_outdoor_14.avg_hr else "")
+            + "）"
+        )
+    else:
+        outdoor_preview = "近兩週尚無戶外長跑紀錄"
+    wt_preview = f" · 空腹體重 {latest_wt:.1f} kg" if latest_wt is not None else ""
+    payload["coach_plain_preview"] = [
+        {"k": "期間", "v": f"近兩週（{start14.month}/{start14.day} – {today.month}/{today.day}）"},
+        {"k": "恢復與體徵", "v": f"靜止心率 {round(latest_rhr)} bpm{hrv_part} · {cfg.symptom_watch.label} {latest_sym} 分{wt_preview}"},
+        {"k": "室內跑", "v": "只送時間與平均心率（不送誤差大的跑步機配速）"},
+        {"k": "戶外河濱", "v": outdoor_preview},
+        {"k": "隱私保護", "v": "已移除 GPS 軌跡、活動 ID 與住家座標"},
+        {"k": "回覆語言", "v": "已要求 AI 以繁體中文回覆，並附上可自動檢查的課表格式"},
     ]
     payload["biweekly_md"] = compile_biweekly_report(data_dir, as_of=today, include_notes=False)
 
@@ -402,16 +438,25 @@ def build_live_ui_payload(
     if live_weeks:
         payload["weeks_14"] = live_weeks
 
-    # 8-week volume bars from real logs
+    # 8-week volume bars from real logs (avoid snapping pre-cycle weeks to W01)
     bars: list[dict[str, Any]] = []
     for offset in range(7, -1, -1):
         w_end = today - timedelta(days=offset * 7)
         w_start = w_end - timedelta(days=6)
         w_acts = [a for a in acts if w_start <= a.date <= w_end and a.track != "strength"]
-        w_plan = find_week_plan(cyc, w_end)
+        exact_plan = next((w for w in cyc.weeks if w.start_date <= w_end <= w.end_date), None)
+        if exact_plan is not None:
+            w_short = exact_plan.week_id[-3:]
+            w_label = f"第 {int(exact_plan.week_id[-2:])} 週"
+            w_deload = exact_plan.week_type == "deload"
+        else:
+            w_short = f"{w_start.month}/{w_start.day}"
+            w_label = f"{w_start.month}/{w_start.day}–{w_end.month}/{w_end.day}"
+            w_deload = False
         bars.append(
             {
-                "w": w_plan.week_id[-3:],
+                "w": w_short,
+                "label": w_label,
                 "minutes": int(round(sum(a.duration_min for a in w_acts))),
                 "outdoor_km": round(
                     sum(
@@ -422,11 +467,155 @@ def build_live_ui_payload(
                     1,
                 ),
                 "runs": len(w_acts),
-                "deload": w_plan.week_type == "deload",
+                "deload": w_deload,
             }
         )
     if any(b["minutes"] > 0 for b in bars):
         payload["weekly_volume_8w"] = bars
+
+    # Live 7-day week strip anchored to real today
+    day_keys = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    week_strip: list[dict[str, Any]] = []
+    for i in range(7):
+        d_cur = wk.start_date + timedelta(days=i)
+        d_key = day_keys[i]
+        if d_cur == today:
+            kind, lbl = "today", "今日"
+        elif d_cur < today:
+            d_acts = [a for a in acts if a.date == d_cur]
+            has_out = any(a.track in ("outdoor_benchmark", "outdoor_other") for a in d_acts)
+            has_tm = any(a.track == "treadmill" for a in d_acts)
+            has_str = any(a.track == "strength" for a in d_acts) or (
+                d_cur in daily and daily[d_cur].standalone_strength_count > 0
+            )
+            if has_out:
+                kind, lbl = "done", "河濱"
+            elif has_tm:
+                kind, lbl = "done", "室內"
+            elif has_str:
+                kind, lbl = "done", "護腿"
+            else:
+                kind, lbl = "rest", "休"
+        else:
+            if i == 5:
+                kind, lbl = "outdoor", "河濱"
+            elif d_key in wk.preferred_days:
+                kind, lbl = "rest", "室內"
+            else:
+                kind, lbl = "rest", "休"
+        week_strip.append(
+            {
+                "d": _WEEKDAY_ZH[i],
+                "s": lbl,
+                "kind": kind,
+                "is_today": d_cur == today,
+                "is_weekend_slot": (i == 5 and d_cur > today),
+            }
+        )
+    payload["week_strip"] = week_strip
+
+    # Live Progress rolling 7-day buckets when real logs exist
+    all_dates = [a.date for a in acts] + list(daily.keys())
+    if all_dates:
+        min_d = min(all_dates)
+        buckets: list[tuple[date, date]] = []
+        for offset in range(12):
+            b_end = today - timedelta(days=offset * 7)
+            b_start = b_end - timedelta(days=6)
+            if b_end >= min_d or offset < 2:
+                buckets.append((b_start, b_end))
+        buckets.reverse()
+
+        if len(buckets) >= 2:
+            live_ef: list[dict[str, Any]] = []
+            live_wt: list[dict[str, Any]] = []
+            s_rhr: list[float | None] = []
+            s_hrv: list[float | None] = []
+            s_sym: list[int] = []
+            s_adh: list[int] = []
+            s_ctl: list[float] = []
+            s_acwr: list[float | None] = []
+
+            for b_start, b_end in buckets:
+                exact_p = next((w for w in cyc.weeks if w.start_date <= b_end <= w.end_date), None)
+                w_plan = exact_p or find_week_plan(cyc, b_end)
+                w_lbl = exact_p.week_id[-3:] if exact_p is not None else f"{b_start.month}/{b_start.day}"
+
+                b_daily = [daily[d] for d in daily if b_start <= d <= b_end]
+                b_rhrs = [float(x.rhr_bpm) for x in b_daily if x.rhr_bpm is not None]
+                b_hrvs = [float(x.hrv_ms) for x in b_daily if x.hrv_ms is not None]
+                b_syms = [int(x.symptom_score) for x in b_daily if x.symptom_score is not None]
+                b_wts = [float(x.fasting_weight_kg) for x in sorted(b_daily, key=lambda y: y.date) if x.fasting_weight_kg is not None]
+
+                s_rhr.append(round(sum(b_rhrs) / len(b_rhrs), 1) if b_rhrs else round(latest_rhr, 1))
+                s_hrv.append(round(sum(b_hrvs) / len(b_hrvs), 1) if b_hrvs else (round(latest_hrv, 1) if latest_hrv is not None else None))
+                s_sym.append(max(b_syms) if b_syms else 0)
+                live_wt.append(
+                    {
+                        "w": w_lbl,
+                        "avg": round(sum(b_wts) / len(b_wts), 1) if b_wts else (round(latest_wt, 1) if latest_wt is not None else None),
+                        "daily": [round(v, 1) for v in b_wts],
+                    }
+                )
+
+                b_runs = [a for a in acts if b_start <= a.date <= b_end and a.track != "strength"]
+                b_out = sorted(
+                    [a for a in b_runs if a.track in ("outdoor_benchmark", "outdoor_other") and a.distance_km is not None],
+                    key=lambda x: (x.date, x.recorded_at),
+                    reverse=True,
+                )
+                top_out = b_out[0] if b_out else None
+                raw_ef = (
+                    round((top_out.distance_km * 1000.0 / top_out.duration_min) / top_out.avg_hr, 3)
+                    if (top_out and top_out.duration_min > 0 and top_out.avg_hr and top_out.avg_hr > 0)
+                    else None
+                )
+                temp_c = top_out.weather.temp_c if (top_out and top_out.weather) else None
+                pa_hr = top_out.durability.pa_hr_pct if (top_out and top_out.durability) else None
+                hr_val = int(round(top_out.avg_hr)) if (top_out and top_out.avg_hr) else None
+                pace_val = _fmt_pace(top_out.avg_pace_sec_per_km) if top_out else None
+                live_ef.append(
+                    {
+                        "w": w_lbl,
+                        "km": round(top_out.distance_km, 1) if top_out else 0.0,
+                        "raw_ef": raw_ef,
+                        "adj_ef": raw_ef,
+                        "pa_hr": pa_hr,
+                        "temp_c": temp_c,
+                        "td_c": top_out.weather.dew_point_c if (top_out and top_out.weather) else None,
+                        "h_f": top_out.weather.heat_index if (top_out and top_out.weather) else None,
+                        "humid": bool(temp_c is not None and temp_c >= 26),
+                        "weather": "—",
+                        "pace": pace_val,
+                        "hr": hr_val,
+                    }
+                )
+
+                target_runs = max(1, w_plan.indoor_runs_target + w_plan.outdoor_runs_target)
+                s_adh.append(int(round(min(100.0, (len(b_runs) / target_runs) * 100.0))))
+                b_dec = dec if b_end == today else evaluate_today_decision(cfg, cyc, daily, acts, b_end)
+                s_ctl.append(round(b_dec.load.ctl, 1))
+                s_acwr.append(round(b_dec.load.acwr_ref, 2) if b_dec.load.acwr_ref is not None else None)
+
+            payload["ef_series"] = live_ef
+            if any(w_item["avg"] is not None for w_item in live_wt):
+                payload["weight_series"] = live_wt
+            hrv_base = dec.recovery.hrv_baseline_mean or 58.0
+            hrv_swc = dec.recovery.hrv_swc or 2.0
+            hrv_pad = max(4.0, 2.0 * hrv_swc)
+            payload["hrv_band"] = [round(max(20.0, hrv_base - hrv_pad)), round(hrv_base + hrv_pad)]
+            payload["live_metric_series"] = {
+                "rhr": s_rhr,
+                "hrv": s_hrv,
+                "plantar": s_sym,
+                "adherence": s_adh,
+                "ctl": s_ctl,
+                "acwr": s_acwr,
+                "adherence_pct": int(round(sum(s_adh) / len(s_adh))),
+                "ctl_latest": int(round(dec.load.ctl)),
+                "acwr_latest": round(dec.load.acwr_ref, 2) if dec.load.acwr_ref is not None else None,
+                "tsb_latest": int(round(dec.load.tsb)),
+            }
 
     # Seed inbox timestamps cleanly with active route name
     gate_name = payload["park_gates"][0]["short"]
